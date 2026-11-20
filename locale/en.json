@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Kaipu knowledge base",
+    "description": "Connects a Kaipu Cloud knowledge base to DeepSeek Harness: browse and manage libraries/folders, upload and delete files, and run semantic search. Authenticates with an x-api-key kept in the credential store, never in configuration.",
+    "detail": "docs/DETAIL.md"
+  }
+}

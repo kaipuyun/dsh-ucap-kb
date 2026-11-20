@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "开普云知识库",
+    "description": "接入开普云（Kaipu Cloud）知识库：浏览与管理知识库/文件夹、上传删除文件、在知识库里做语义检索。使用 x-api-key 认证，密钥存在 DSH 凭证服务里，不写进配置文件。",
+    "detail": "docs/DETAIL.md"
+  }
+}

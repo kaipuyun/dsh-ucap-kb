@@ -1,0 +1,20 @@
+# dsh-ucap-kb bundle patch
+#
+# 宿主半（lib/index.js）：
+#   · inject ['tools']        → 注册 agent 工具（知识库/文件夹/文件/检索）
+#   · inject ['webServer']    → 注册 /api/ucap-kb/* 路由（浏览器半同源 fetch）
+#   · inject ['systemPrompt'] → 动态注入「这里有哪些知识库」
+# 浏览器半（lib/client.js）：
+#   · sidebar.panellist → 侧边栏「开普云知识库」入口
+#   · main (key: dsh-ucap-kb) → 主区面板
+#
+# 配置分三层：
+#   · lib/schema.js 的 baseUrl 默认值（生产地址，配置界面隐藏）
+#   · config/default.json 其余默认值（随插件发布，升级会还原）
+#   · 用户可在 profiles/web/cordis.patch.yml 按 id 覆盖任意配置（只写差异字段）
+#
+# 密钥（x-api-key）只存 ctx.credentials，不写在这里。
+
+- insert:
+    - id: dsh-ucap-kb
+      name: dsh-ucap-kb

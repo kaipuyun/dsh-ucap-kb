@@ -1,0 +1,144 @@
+{
+  "server": {
+    "tokenHeader": "x-api-key"
+  },
+  "knowledgeBase": {
+    "list": {
+      "url": "/api/v1/kb/list",
+      "pageSize": 20,
+      "maxPageSize": 200,
+      "maxPages": 50,
+      "cacheTtlMs": 60000
+    },
+    "detail": {
+      "url": "/api/v1/kb/queryById"
+    },
+    "add": {
+      "url": "/api/v1/kb/add"
+    },
+    "delete": {
+      "url": "/api/v1/kb/delete"
+    }
+  },
+  "doc": {
+    "list": {
+      "url": "/api/v1/kbdoc/list",
+      "pageSize": 20,
+      "maxPageSize": 200,
+      "routePageSize": 50
+    },
+    "status": {
+      "url": "/api/v1/kbdoc/getStatusByCorpus",
+      "batchSize": 50
+    },
+    "delete": {
+      "url": "/api/v1/kbdoc/delete"
+    },
+    "folderAdd": {
+      "url": "/api/v1/kbdoc/add"
+    },
+    "addBatch": {
+      "url": "/api/v1/kbdoc/addBatch",
+      "timeoutMs": 60000
+    },
+    "upload": {
+      "url": "/sys/common/uploadCorpus",
+      "bizPrefix": "/app-admin/corpus",
+      "timeoutMs": 180000,
+      "maxBytes": 209715200
+    }
+  },
+  "search": {
+    "url": "/api/v1/model/chatForSearch",
+    "param": {
+      "moduleType": "3",
+      "promptCode": "pmt_point_000003",
+      "templateCode": "tpl_point_000003"
+    },
+    "timeoutMs": 90000,
+    "result": {
+      "toolLimit": 10,
+      "routeLimit": 200,
+      "snippetLimit": 600,
+      "routeSnippetLimit": 800
+    }
+  },
+  "http": {
+    "defaultTimeoutMs": 30000,
+    "bodyLimitBytes": 1048576
+  },
+  "host": {
+    "id": "dsh-ucap-kb",
+    "routePrefix": "/api/ucap-kb",
+    "routes": {
+      "config": "/config",
+      "status": "/status",
+      "auth": "/auth",
+      "logout": "/logout",
+      "kbs": "/kbs",
+      "docs": "/docs",
+      "progress": "/progress",
+      "delete": "/delete",
+      "kbAdd": "/kb-add",
+      "kbDelete": "/kb-delete",
+      "folderAdd": "/folder-add",
+      "upload": "/upload",
+      "search": "/search",
+      "test": "/test"
+    },
+    "prompt": {
+      "sectionName": "dsh-ucap-kb-knowledge-bases",
+      "order": 60,
+      "ttlMs": 300000,
+      "pageSize": 50,
+      "maxShown": 15
+    },
+    "tools": {
+      "listKnowledgeBases": "ucap_kb_list_knowledge_bases",
+      "listKbFiles": "ucap_kb_list_kb_files",
+      "deleteKbFile": "ucap_kb_delete_kb_file",
+      "uploadKbFile": "ucap_kb_upload_kb_file",
+      "createKnowledgeBase": "ucap_kb_create_knowledge_base",
+      "deleteKnowledgeBase": "ucap_kb_delete_knowledge_base",
+      "createFolder": "ucap_kb_create_folder",
+      "searchKnowledge": "ucap_kb_search_knowledge"
+    },
+    "docStatus": {
+      "0": "未处理",
+      "1": "处理中",
+      "2": "处理完成",
+      "-3": "处理失败"
+    },
+    "credentials": {
+      "key": "dsh-ucap-kb/api-key",
+      "file": ".dsh-ucap-kb/credentials.json"
+    }
+  },
+  "client": {
+    "poll": {
+      "docProgressMs": 4000
+    },
+    "paging": {
+      "docPageSize": 100,
+      "kbPageSize": 200
+    },
+    "docStatusMeta": {
+      "0": {
+        "color": "#9ca3af",
+        "key": "statusPending"
+      },
+      "1": {
+        "color": "#2563eb",
+        "key": "statusProcessing"
+      },
+      "2": {
+        "color": "#16a34a",
+        "key": "statusDone"
+      },
+      "-3": {
+        "color": "#dc2626",
+        "key": "statusFailed"
+      }
+    }
+  }
+}
