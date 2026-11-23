@@ -17,7 +17,15 @@
     "node": ">=18.0.0"
   },
   "dependencies": {
-    "@deepseek-ai/schemastery": "^3.19.0"
+    "@deepseek-ai/schemastery": "^3.19.0",
+    "dsh-ucap-kb": "link:"
+  },
+  "devDependencies": {
+    "@open-file-viewer/core": "1.0.0",
+    "esbuild": "^0.24.0"
+  },
+  "scripts": {
+    "build:viewer": "node build/build-viewer.mjs"
   },
   "dsh": {
     "bundle": {
@@ -44,6 +52,7 @@
   },
   "files": [
     "lib",
+    "build",
     "config",
     "cordis.patch.yml",
     "locale",

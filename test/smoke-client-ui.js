@@ -37,6 +37,10 @@ let tokenExpired = false
 let statusTokenValid = null
 // 模拟上传接口失败（用于验证错误文案不会被「上传中…」盖住）
 let uploadFails = false
+// 模拟旧宿主：/config 还没有 upload 限额（插件更新但 DSH 未重启时会出现）
+let includeUploadConfig = true
+// 模拟配置里扩展名/限额键写成大写
+let uppercaseUploadConfig = false
 
 const KB_LIST = {
   ok: true, total: 2, pageNo: 1, pageSize: 200,
@@ -46,11 +50,12 @@ const KB_LIST = {
   ],
 }
 const DOC_LIST = {
-  ok: true, total: 3,
+  ok: true, total: 4,
   items: [
     { id: 'd1', name: '手册.pdf', isFolder: false, status: 2, statusLabel: '处理完成', size: 2048, progress: 100, createTime: '2026-11-16 11:51:57' },
     { id: 'd2', name: '子目录', isFolder: true, status: null, statusLabel: '—', size: null, progress: null, createTime: '2026-11-16 11:51:57' },
     { id: 'd3', name: '待入库.docx', isFolder: false, status: 1, statusLabel: '处理中', size: 4096, progress: 30, createTime: '2026-11-16 11:52:57' },
+    { id: 'd4', name: '旧版文档.doc', isFolder: false, status: 2, statusLabel: '处理完成', size: 8192, progress: 100, createTime: '2026-11-16 11:53:57' },
   ],
 }
 // 进度轮询返回：第一次把 30% 推到 65%
@@ -78,10 +83,33 @@ global.fetch = async (url, init) => {
           kbs: '/api/ucap-kb/kbs', docs: '/api/ucap-kb/docs', progress: '/api/ucap-kb/progress',
           delete: '/api/ucap-kb/delete', kbAdd: '/api/ucap-kb/kb-add', kbDelete: '/api/ucap-kb/kb-delete',
           folderAdd: '/api/ucap-kb/folder-add', upload: '/api/ucap-kb/upload', search: '/api/ucap-kb/search',
+          file: '/api/ucap-kb/file', preview: '/api/ucap-kb/preview', viewer: '/api/ucap-kb/viewer.js',
           test: '/api/ucap-kb/test',
         },
         poll: { docProgressMs: 4000 },
         paging: { docPageSize: 100, kbPageSize: 200 },
+        ...(includeUploadConfig ? {
+          upload: uppercaseUploadConfig ? {
+            allowedExtensions: ['PDF', 'DOC', 'DOCX', 'MD', 'TXT', 'XLS', 'XLSX'],
+            sizeLimits: {
+              PDF: 157286400, DOC: 157286400, DOCX: 157286400,
+              MD: 10485760, TXT: 10485760, XLS: 10485760, XLSX: 10485760,
+            },
+            maxBytes: 157286400,
+          } : {
+            allowedExtensions: ['pdf', 'doc', 'docx', 'md', 'txt', 'xls', 'xlsx'],
+            sizeLimits: {
+              pdf: 157286400, doc: 157286400, docx: 157286400,
+              md: 10485760, txt: 10485760, xls: 10485760, xlsx: 10485760,
+            },
+            maxBytes: 157286400,
+          },
+        } : {}),
+        preview: {
+          enabled: true,
+          viewerVersion: '1.0.0',
+          extensions: ['pdf', 'doc', 'docx', 'md', 'txt', 'xls', 'xlsx'],
+        },
         docStatusMeta: {
           0: { color: '#9ca3af', key: 'statusPending' },
           1: { color: '#2563eb', key: 'statusProcessing' },
@@ -173,6 +201,32 @@ async function mount() {
   return root
 }
 
+/**
+ * 重新调用一次 factory，得到全新的闭包（CLIENT_CONFIG / configPromise 都是新的）。
+ * 用来模拟「宿主 /config 返回不同的配置」——同一个进程里普通 mount 会复用第一次的配置。
+ */
+async function mountFresh() {
+  const reg = []
+  const mod2 = captured.factory((id) => {
+    if (id === 'react') return React
+    throw new Error('未预期的 require：' + id)
+  })
+  mod2.apply({
+    get: () => undefined,
+    effect: (fn) => { fn(); return () => {} },
+    slots: {
+      inject: (key, cb) => { cb(); return () => {} },
+      register: (opts, comp) => { reg.push({ opts, comp }); return () => {} },
+    },
+  })
+  const Comp = reg.find((r) => r.opts.name === 'main').comp
+  const container = dom.window.document.getElementById('root')
+  const root = ReactDOMClient.createRoot(container)
+  await act(async () => { root.render(React.createElement(Comp)) })
+  await flush()
+  return root
+}
+
 async function main() {
   // 1) 已配置：知识库列表
   console.log('\n[1] 已配置 → 知识库列表')
@@ -250,6 +304,51 @@ async function main() {
   assert(text().includes('大小'), '有「大小」列')
   assert(!text().includes('2048'), '不直接暴露原始字节数')
 
+  // 2a) 文件夹面包屑：点文件夹进入，链路可点击返回
+  console.log('\n[2a] 文件夹面包屑')
+  const folderBtn = findByText('button', '子目录')
+  assert(!!folderBtn, '文件夹名是可点击按钮')
+  await act(async () => { folderBtn.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })) })
+  await flush()
+  const docsAfterFolder = calls.filter((c) => c.url.includes('/api/ucap-kb/docs'))
+  assert(docsAfterFolder[docsAfterFolder.length - 1].url.includes('parentId=d2'), '进入文件夹后按 parentId=d2 拉列表')
+  assert(text().includes('全部文件'), '面包屑显示「全部文件」')
+  assert(text().includes('子目录'), '面包屑显示当前文件夹')
+  const bcRoot = buttons().find((b) => (b.textContent || '').trim() === '全部文件')
+  assert(!!bcRoot, '「全部文件」可点击')
+  await act(async () => { bcRoot.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })) })
+  await flush()
+  const docsBackRoot = calls.filter((c) => c.url.includes('/api/ucap-kb/docs'))
+  assert(docsBackRoot[docsBackRoot.length - 1].url.includes('parentId=0'), '点「全部文件」回到根目录')
+
+  // 2a2) 下载与预览入口
+  console.log('\n[2a2] 下载与预览')
+  const dlLink = Array.from(dom.window.document.querySelectorAll('a'))
+    .find((a) => (a.textContent || '').trim() === '下载')
+  assert(!!dlLink, '文件行有「下载」链接')
+  assert(dlLink && dlLink.getAttribute('href').includes('/api/ucap-kb/file?id=d1'), '下载链接指向 file 路由')
+  assert(dlLink && dlLink.getAttribute('href').includes('mode=attachment'), '下载用 attachment')
+  const pvBtn = buttons().find((b) => (b.textContent || '').trim() === '预览')
+  assert(!!pvBtn, '文件行有「预览」按钮')
+  await act(async () => { pvBtn.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })) })
+  await flush()
+  const frame = dom.window.document.querySelector('iframe')
+  assert(!!frame, '预览打开 iframe')
+  assert(frame && String(frame.getAttribute('src')).includes('/api/ucap-kb/preview?id=d1'), 'iframe 指向 preview 路由')
+  const backBtn = buttons().find((b) => (b.textContent || '').includes('返回列表'))
+  assert(!!backBtn, '预览有「返回列表」')
+  await act(async () => { backBtn.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })) })
+  await flush()
+  assert(!dom.window.document.querySelector('iframe'), '返回后关闭预览')
+
+  // .doc（老式 Word 二进制）也要能预览
+  const docRow = Array.from(dom.window.document.querySelectorAll('tr'))
+    .find((tr) => (tr.textContent || '').includes('旧版文档.doc'))
+  assert(!!docRow, '文件列表出现「旧版文档.doc」')
+  const docPvBtn = docRow && Array.from(docRow.querySelectorAll('button'))
+    .find((b) => (b.textContent || '').trim() === '预览')
+  assert(!!docPvBtn, '.doc 也有「预览」按钮')
+
   // 2d) 上传文件
   console.log('\n[2d] 上传文件')
   const uploadBtn = buttons().find((b) => (b.textContent || '').trim() === '上传文件')
@@ -272,6 +371,35 @@ async function main() {
   assert(upCall && upCall.body === fakeFile, 'body 是文件本体（不额外包 JSON）')
   assert(text().includes('已上传'), '上传后给出提示')
   assert(calls.filter((c) => c.url.includes('/api/ucap-kb/docs')).length >= 2, '上传后重新拉了文件列表')
+
+  // 2d2) 上传类型/大小在浏览器侧先拦下，不发请求
+  console.log('\n[2d2] 上传类型/大小校验')
+  const uploadCount = () => calls.filter((c) => c.url.includes('/api/ucap-kb/upload')).length
+  const beforeBad = uploadCount()
+  const zipFile = new dom.window.File([Buffer.from('zip')], '资料.zip', { type: 'application/zip' })
+  Object.defineProperty(fileInput, 'files', { value: [zipFile], configurable: true })
+  await act(async () => { Simulate.change(fileInput) })
+  await flush()
+  assert(text().includes('不支持的文件类型'), 'zip 被浏览器侧拒绝')
+  assert(uploadCount() === beforeBad, 'zip 没有发出上传请求')
+
+  const bigPdf = new dom.window.File([Buffer.from('x')], '大文件.pdf', { type: 'application/pdf' })
+  Object.defineProperty(bigPdf, 'size', { value: 150 * 1024 * 1024 + 1, configurable: true })
+  Object.defineProperty(fileInput, 'files', { value: [bigPdf], configurable: true })
+  await act(async () => { Simulate.change(fileInput) })
+  await flush()
+  assert(text().includes('文件太大'), '超过 PDF 150MB 被浏览器侧拒绝')
+  assert(uploadCount() === beforeBad, '超限文件没有发出上传请求')
+
+  // .doc 属于白名单，应正常通过预检并上传
+  const docUploadFile = new dom.window.File([Buffer.from('legacy word')], '说明.DOC', { type: 'application/msword' })
+  Object.defineProperty(fileInput, 'files', { value: [docUploadFile], configurable: true })
+  await act(async () => { Simulate.change(fileInput) })
+  await flush()
+  assert(uploadCount() === beforeBad + 1, '.doc 通过预检并发出上传请求')
+  const docUploadCall = calls.filter((c) => c.url.includes('/api/ucap-kb/upload')).pop()
+  assert(docUploadCall && docUploadCall.headers['x-file-name'] === encodeURIComponent('说明.DOC'),
+    '.doc 文件名（大写）原样编码上传')
 
   // 2e) 状态筛选
   console.log('\n[2e] 状态筛选')
@@ -427,6 +555,53 @@ async function main() {
 
   await act(async () => { root.unmount() })
   statusTokenValid = null
+
+  // 8) 旧宿主没下发 upload 配置时，不能把白名单当空数组误拦
+  console.log('\n[8] 旧宿主未下发 upload 配置')
+  includeUploadConfig = false
+  configured = true
+  root = await mountFresh()
+  const kbRow2 = findByText('div', '新冠知识库')
+  await act(async () => { kbRow2.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })) })
+  await flush()
+  const fileInput2 = dom.window.document.querySelector('input[type="file"]')
+  const txtFile = new dom.window.File([Buffer.from('txt content')], '说明.TXT', { type: 'text/plain' })
+  Object.defineProperty(fileInput2, 'files', { value: [txtFile], configurable: true })
+  const uploadsBefore = calls.filter((c) => c.url.includes('/api/ucap-kb/upload')).length
+  await act(async () => { Simulate.change(fileInput2) })
+  await flush()
+  const uploadsAfter = calls.filter((c) => c.url.includes('/api/ucap-kb/upload'))
+  assert(uploadsAfter.length > uploadsBefore, '没有 upload 配置时 txt 仍然发出上传请求')
+  assert(uploadsAfter.length > uploadsBefore
+    && uploadsAfter[uploadsAfter.length - 1].headers['x-file-name'] === encodeURIComponent('说明.TXT'),
+  '大写 .TXT 文件名原样编码上传')
+  await act(async () => { root.unmount() })
+  includeUploadConfig = true
+
+  // 9) 配置里扩展名/限额键写成大写时也要兼容
+  console.log('\n[9] 配置键大写兼容')
+  uppercaseUploadConfig = true
+  root = await mountFresh()
+  const kbRow3 = findByText('div', '新冠知识库')
+  await act(async () => { kbRow3.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })) })
+  await flush()
+  const fileInput3 = dom.window.document.querySelector('input[type="file"]')
+  Object.defineProperty(fileInput3, 'files', { value: [txtFile], configurable: true })
+  const upBefore3 = calls.filter((c) => c.url.includes('/api/ucap-kb/upload')).length
+  await act(async () => { Simulate.change(fileInput3) })
+  await flush()
+  assert(calls.filter((c) => c.url.includes('/api/ucap-kb/upload')).length > upBefore3, '大写 TXT 配置下 txt 仍可上传')
+
+  const bigPdf2 = new dom.window.File([Buffer.from('x')], 'big.PDF', { type: 'application/pdf' })
+  Object.defineProperty(bigPdf2, 'size', { value: 150 * 1024 * 1024 + 1, configurable: true })
+  Object.defineProperty(fileInput3, 'files', { value: [bigPdf2], configurable: true })
+  const upBefore4 = calls.filter((c) => c.url.includes('/api/ucap-kb/upload')).length
+  await act(async () => { Simulate.change(fileInput3) })
+  await flush()
+  assert(text().includes('文件太大'), '大写 PDF 限额键仍然生效')
+  assert(calls.filter((c) => c.url.includes('/api/ucap-kb/upload')).length === upBefore4, '超限文件没有发出请求')
+  await act(async () => { root.unmount() })
+  uppercaseUploadConfig = false
 
   console.log(failures === 0 ? '\n全部通过' : '\n失败 ' + failures + ' 项')
   if (failures) process.exitCode = 1

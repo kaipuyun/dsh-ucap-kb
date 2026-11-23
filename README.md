@@ -34,6 +34,9 @@
 | 上传文件 | 「文件」页的「上传文件」 | `ucap_kb_upload_kb_file` |
 | 新建文件夹 | 「文件」页的「新建文件夹」 | `ucap_kb_create_folder` |
 | 删除文件 / 文件夹 | 「文件」页每行的「删除」 | `ucap_kb_delete_kb_file` |
+| 文件夹面包屑导航 | 「文件」页顶部 `全部文件 / 文件夹…` | — |
+| 文件下载 | 「文件」页每行的「下载」 | — |
+| 文件预览 | 「文件」页每行的「预览」 | — |
 | 知识库语义检索 | 「检索」页 | `ucap_kb_search_knowledge` |
 
 删除是破坏性的：面板里要再点一次「确认删除」；agent 侧必须显式传 `confirm: true`，否则只返回一句「请先向用户确认」。
@@ -139,7 +142,17 @@ GET /api/v1/kbdoc/getStatusByCorpus?ids=<文件 id,逗号分隔>
    [{ "name": "文件名.xlsx", "downloadLink": "<第一步的 url>", "type": 2, "parentId": "0" }]
    ```
 
-面板里「上传文件」支持多选，串行一个个传；浏览器把文件字节直接 POST 给宿主半的 `/api/ucap-kb/upload`，文件名走 `x-file-name` 头（URL 编码），不套 multipart。agent 侧 `ucap_kb_upload_kb_file` 直接读本机路径，上限 200 MB。
+面板里「上传文件」支持多选，串行一个个传；浏览器把文件字节直接 POST 给宿主半的 `/api/ucap-kb/upload`，文件名走 `x-file-name` 头（URL 编码），不套 multipart。agent 侧 `ucap_kb_upload_kb_file` 直接读本机路径。
+
+**上传白名单与单文件上限**（`config/default.json → doc.upload`，浏览器与宿主共用同一份）：
+
+| 类型 | 上限 |
+|---|---|
+| PDF、DOC、DOCX | 150 MB |
+| Markdown、TXT、XLS、XLSX | 10 MB |
+| 其它类型（PPT、图片、ZIP、CSV、SVG、音视频等） | 拒绝上传 |
+
+浏览器选中文件后先整批预检，超限/不支持直接提示并中止；宿主侧再按 `x-file-name` 和真实字节数校验一次。
 
 上传链路是 **uploadCorpus → addBatch → 刷新列表**，列表里会多出新文件（状态「未处理」，随后轮询进度）。因为 host 半是 DSH 启动时加载的，**新增/修改 `/api/ucap-kb/*` 路由后必须重启 DSH**；如果面板提示「上传接口不存在」，就是还没重启。
 
@@ -160,11 +173,36 @@ GET /api/v1/kbdoc/getStatusByCorpus?ids=<文件 id,逗号分隔>
 - 刚上传的文件用**上传接口返回的字节数**先顶上，不会空着；
 - 面板发现「进度轮询结束」时会再拉一次列表，用服务端真实的 `fileSize` 覆盖掉兜底值。
 
+## 下载与预览
+
+上游下载接口是 `GET /api/v1/kbdoc/download?id=`，和其它接口一样用 `x-api-key` 鉴权。浏览器不能直接带这个头，所以由宿主代理：
+
+| 路由 | 作用 |
+|---|---|
+| `GET /api/ucap-kb/file?id=&name=&mode=attachment` | 下载原文件（`Content-Disposition: attachment`） |
+| `GET /api/ucap-kb/file?id=&name=&mode=inline` | 内联给预览用，转发 `Range`（支持 206） |
+| `GET /api/ucap-kb/preview?id=&name=` | 预览页（iframe 挂载） |
+| `GET /api/ucap-kb/viewer.js` | 预打包的预览引擎（按需加载，长缓存） |
+
+- token 只在宿主侧使用，浏览器拿到的只是同源 `/api/ucap-kb/*` 地址。
+- 上游把文件标成 `application/octet-stream` 时，按扩展名补正确的 `Content-Type`，PDF 才能直接在浏览器里看。
+- HTML 即使出现在上游，也强制按 `text/plain` 返回，避免同源 XSS。
+- 预览能力：PDF 用浏览器原生；DOC/DOCX、XLS/XLSX、MD/TXT 用 [open-file-viewer](https://github.com/xushanpei/open-file-viewer) 纯前端渲染。老式 `.doc` 由内置的 msdoc 渲染器处理，复杂排版/图表可能与原文件不完全一致，渲染失败时会提示下载。
+- 选择纯前端而不是 kkfileview 的原因：kkfileview 由服务器主动拉文件，而 DSH 跑在用户本机（localhost），kkfileview 回连不到；并且下载接口要求 `x-api-key` 请求头，kkfileview 无法携带，只能暴露无鉴权地址，风险更大。
+
+预览引擎是构建产物（`lib/viewer.bundle.js`，随包发布）。需要重新构建时：
+
+```bash
+pnpm install
+node build/build-viewer.mjs
+```
+
 ## 面板
 
 - 侧边栏多一个图标，点开是主区面板。
 - 左侧勾选知识库（决定检索范围），点击库名进入文件列表；「+」新建知识库，每行「×」删除知识库。
 - 「文件」页可上传文件、新建文件夹、删除文件/文件夹，支持名称和状态筛选。
+- 顶部面包屑 `全部文件 / 文件夹1 / 文件夹2` 可直接点任意一级跳转；文件行可「预览」「下载」。
 - 首次使用、或者密钥已失效时，一进面板就是绑定页：**只填 x-api-key**，不用填服务地址。
 - 使用中密钥过期会在顶部弹横幅，点「重新绑定」回到绑定页。
 - 「断开」会删掉保存的凭证。
@@ -204,7 +242,8 @@ GET /api/v1/kbdoc/getStatusByCorpus?ids=<文件 id,逗号分隔>
 | 分组 | 内容 |
 |---|---|
 | `server` | `tokenHeader`（固定 `x-api-key`） |
-| `knowledgeBase` / `doc` | 各上游接口 `url`、分页、缓存、上传目录与上限、超时 |
+| `knowledgeBase` / `doc` | 各上游接口 `url`（含 `download`）、分页、缓存、上传目录与白名单/限额、超时 |
+| `preview` | `enabled`、`viewerVersion` |
 | `search` | `url`、`param`（moduleType/promptCode/templateCode）、`timeoutMs`、`result`（工具/面板返回条数与片段长度） |
 | `http` | 默认超时、JSON 请求体上限 |
 | `host` | 路由前缀与动作、系统提示、工具名、状态文案、凭证键 |
@@ -219,6 +258,9 @@ node test/verify-config.js          # 配置契约（URL / 参数 / 路由 / 工
 node test/verify-kb-folder.js       # 新增/删除知识库、新增/删除文件夹、失败透传（mock）
 node test/verify-v2-search-auth.js  # 检索 JSON 报文 + 分片三种形态 + 鉴权错误（mock）
 node test/verify-upload.js          # 上传：大小格式化 + multipart（离线）
+node test/verify-upload-limits.js   # 上传白名单 + 分类型大小上限（离线）
+node test/verify-download.js        # 下载流式接口：Range / 206 / 401（mock）
+node test/verify-file-routes.js     # file / preview / viewer.js / config / 上传拦截（mock）
 node test/smoke-client-ui.js        # 面板交互（纯 mock）
 ```
 
@@ -234,4 +276,7 @@ lib/index.js        Host：agent 工具 + /api/ucap-kb/* 路由 + 系统提示�
 lib/ucap-kb-api.js      开普云 HTTP 客户端（只依赖 Node 内置模块）
 lib/store.js        密钥的存取（凭证服务，退化到文件）
 lib/client.js       浏览器半：侧边栏入口 + 主区面板
+lib/viewer.bundle.js 预览引擎构建产物（open-file-viewer）
+build/viewer.src.js  预览引擎入口（重新构建用）
+build/build-viewer.mjs 预览引擎构建脚本
 ```

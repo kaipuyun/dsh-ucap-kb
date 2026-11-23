@@ -44,9 +44,9 @@ function partA() {
     !!Config && DEFAULT_BASE_URL === 'https://ai.ucap.com.cn/ai-app-assistant/api'
     && Config().baseUrl === DEFAULT_BASE_URL
     && Config.dict.baseUrl.meta.hidden === true)
-  check('11 个上游路径齐全',
+  check('12 个上游路径齐全',
     ['kbList', 'kbQueryById', 'kbAdd', 'kbDelete', 'docList', 'docStatus', 'docDelete',
-      'docFolderAdd', 'docAddBatch', 'uploadCorpus', 'chatForSearch']
+      'docDownload', 'docFolderAdd', 'docAddBatch', 'uploadCorpus', 'chatForSearch']
       .every((k) => typeof {
         kbList: cfg.knowledgeBase.list.url,
         kbQueryById: cfg.knowledgeBase.detail.url,
@@ -55,11 +55,18 @@ function partA() {
         docList: cfg.doc.list.url,
         docStatus: cfg.doc.status.url,
         docDelete: cfg.doc.delete.url,
+        docDownload: cfg.doc.download.url,
         docFolderAdd: cfg.doc.folderAdd.url,
         docAddBatch: cfg.doc.addBatch.url,
         uploadCorpus: cfg.doc.upload.url,
         chatForSearch: cfg.search.url,
       }[k] === 'string'))
+  check('上传白名单/限额在 doc.upload',
+    cfg.doc.upload.allowedExtensions.includes('pdf')
+    && cfg.doc.upload.allowedExtensions.includes('xlsx')
+    && !cfg.doc.upload.allowedExtensions.includes('zip')
+    && cfg.doc.upload.sizeLimits.pdf === 157286400
+    && cfg.doc.upload.sizeLimits.md === 10485760)
   check('检索参数在 search.param', cfg.search.param.promptCode === 'pmt_point_000003'
     && cfg.search.param.templateCode === 'tpl_point_000003'
     && cfg.search.param.moduleType === '3'
@@ -212,6 +219,15 @@ async function partD() {
   check('客户端轮询/分页已下发', body.client.poll.docProgressMs === 4000
     && body.client.paging.docPageSize === 100)
   check('状态颜色已下发', body.client.docStatusMeta['2'].color === '#16a34a')
+  check('文件路由已下发', body.client.routes.file === '/custom/api/file'
+    && body.client.routes.preview === '/custom/api/preview'
+    && body.client.routes.viewer === '/custom/api/viewer.js')
+  check('上传白名单/限额已下发', Array.isArray(body.client.upload.allowedExtensions)
+    && body.client.upload.sizeLimits.pdf === 157286400
+    && body.client.upload.sizeLimits.xlsx === 10485760)
+  check('预览配置已下发', body.client.preview.enabled === true
+    && Array.isArray(body.client.preview.extensions)
+    && body.client.preview.extensions.includes('doc'))
 }
 
 // ── E. 凭证只存 token ─────────────────────────────────────

@@ -34,6 +34,10 @@
     "delete": {
       "url": "/api/v1/kbdoc/delete"
     },
+    "download": {
+      "url": "/api/v1/kbdoc/download",
+      "timeoutMs": 180000
+    },
     "folderAdd": {
       "url": "/api/v1/kbdoc/add"
     },
@@ -45,8 +49,23 @@
       "url": "/sys/common/uploadCorpus",
       "bizPrefix": "/app-admin/corpus",
       "timeoutMs": 180000,
-      "maxBytes": 209715200
+      "maxBytes": 157286400,
+      "allowedExtensions": ["pdf", "doc", "docx", "md", "txt", "xls", "xlsx"],
+      "sizeLimits": {
+        "pdf": 157286400,
+        "doc": 157286400,
+        "docx": 157286400,
+        "md": 10485760,
+        "txt": 10485760,
+        "xls": 10485760,
+        "xlsx": 10485760
+      }
     }
+  },
+  "preview": {
+    "enabled": true,
+    "viewerVersion": "1.0.0",
+    "extensions": ["pdf", "doc", "docx", "md", "txt", "xls", "xlsx"]
   },
   "search": {
     "url": "/api/v1/model/chatForSearch",
@@ -78,6 +97,9 @@
       "kbs": "/kbs",
       "docs": "/docs",
       "progress": "/progress",
+      "file": "/file",
+      "preview": "/preview",
+      "viewer": "/viewer.js",
       "delete": "/delete",
       "kbAdd": "/kb-add",
       "kbDelete": "/kb-delete",
