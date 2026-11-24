@@ -63,7 +63,7 @@
 
 输入一个问题 → 点「测试」→ 看知识库能召回哪些原文片段，用来验证解析/切片质量。
 
-- 输入框内部右侧有一个设置图标，点开是「选择知识库」弹窗：搜索、全选（含半选态）、每项显示库名、底栏显示已选数量，`取消/确定`。真实接口的 `kb/list` 不返回文档数，所以只有 mock 模式下每行才会多一个「N 项」。
+- 输入框内部右侧有一个设置图标，点开是「选择知识库」弹窗：搜索、全选（含半选态）、每项显示库名、底栏显示已选数量，`取消/确定`。
 - **不选任何库 = 全部知识库**（此时服务端自己解析范围，结果里没有来源库名）。
 - 选了库 = 只测这些库，结果每条片段都会带一个灰色的「· 知识库名」。
 - 选择范围存在 `localStorage['dsh-ucap-kb/test-scope']`，切 tab、关面板、重启 DSH 都还在。
@@ -225,19 +225,6 @@ node build/build-viewer.mjs
 - 主界面头部：图标 + 标题；已绑定时右侧是「解除绑定」（红描边，二次确认）+「已绑定」（绿点徽标），失效时徽标变「需重新绑定」。
 - **知识库** tab：左栏知识库（点击进入文件列表，「+」新建，「×」删除），右栏文件表格（上传 / 新建文件夹 / 状态与名称筛选 / 预览 / 下载 / 删除）与面包屑。
 - **文档解析测试** tab：输入问题 → 「测试」；输入框内右侧图标开「选择知识库」弹窗（可多选，不选=全部）。
-- mock 打开时标题后面会有一个琥珀色「模拟数据」小标签，提醒当前不是真数据。
-
-## 本地模拟（mock）
-
-`/secretkey` 的接口还没上线，拿不到 API Key，所以宿主半带了一份本地假后端 `lib/mock.js`，让面板能直接跑起来看效果。
-
-- 开关：`config/default.json → mock.enabled`（**当前默认 true**），环境变量 `UCAP_KB_MOCK` 优先于配置：
-  `UCAP_KB_MOCK=0` 强制关、`UCAP_KB_MOCK=1` 强制开。
-- 打开后：宿主不访问开悟服务，知识库/文件/检索/上传/下载全部走内存假数据；**绑定仍然是真的**（凭证照样写进凭证服务），只是校验换成「任意非空 key 都通过」。
-- 假数据：3 个知识库、文件夹、各种入库状态（未处理/处理中/处理完成）、检索语料 6 条。上传的文件会 2 秒后变「处理中」、12 秒后变「处理完成」，可以看进度轮询。
-- 想测「Key 失效」的横幅：把 API Key 填成 `expired` 开头即可（返回 `auth_expired`）。
-- 关掉：`UCAP_KB_MOCK=0 dsh web`，或在 profile 里写 `config.mock.enabled: false`。
-- 面板头部的「模拟数据」标签就是用来提醒这件事的；看到它就说明现在不是真数据。
 
 ## 配置
 
@@ -274,7 +261,6 @@ node build/build-viewer.mjs
 | 分组 | 内容 |
 |---|---|
 | `auth` | `authorizeUrl`（去开悟助手申请 API Key 的跳转地址）、`authorizeUrlProd`（生产地址备用） |
-| `mock` | `enabled`（本地假后端开关） |
 | `server` | `tokenHeader`（固定 `x-api-key`） |
 | `knowledgeBase` / `doc` | 各上游接口 `url`（含 `download`）、分页、缓存、上传目录与白名单/限额、超时 |
 | `preview` | `enabled`、`viewerVersion` |
@@ -288,15 +274,14 @@ node build/build-viewer.mjs
 ## 回归验证
 
 ```
-node test/verify-config.js          # 配置契约（URL / 参数 / 路由 / 工具名 / auth / mock）
-node test/verify-kb-folder.js       # 新增/删除知识库、新增/删除文件夹、失败透传（mock 上游）
-node test/verify-v2-search-auth.js  # 检索 JSON 报文 + 分片三种形态 + 鉴权错误（mock 上游）
-node test/verify-parse-test.js      # 文档解析测试：逐库检索、来源标注、跳过不可用库（mock 上游）
+node test/verify-config.js          # 配置契约（URL / 参数 / 路由 / 工具名 / auth）
+node test/verify-kb-folder.js       # 新增/删除知识库、新增/删除文件夹、失败透传（本地假上游）
+node test/verify-v2-search-auth.js  # 检索 JSON 报文 + 分片三种形态 + 鉴权错误（本地假上游）
+node test/verify-parse-test.js      # 文档解析测试：逐库检索、来源标注、跳过不可用库（本地假上游）
 node test/verify-upload.js          # 上传：大小格式化 + multipart（离线）
 node test/verify-upload-limits.js   # 上传白名单 + 分类型大小上限（离线）
-node test/verify-download.js        # 下载流式接口：Range / 206 / 401（mock 上游）
-node test/verify-file-routes.js     # file / preview / viewer.js / config / 上传拦截（mock 上游）
-node test/verify-mock.js            # 本地假后端：绑定/知识库/检索/上传/失效/解绑/关掉 mock
+node test/verify-download.js        # 下载流式接口：Range / 206 / 401（本地假上游）
+node test/verify-file-routes.js     # file / preview / viewer.js / config / 上传拦截（本地假上游）
 node test/smoke-client-saas.js      # 面板交互：四屏状态机 + 选库弹窗 + 结果列表（jsdom + 真 React）
 ```
 
@@ -314,7 +299,6 @@ lib/schema.js       DSH 配置 schema（baseUrl 默认值 + hidden）
 lib/config.js       默认值加载 + 深合并 + 扁平 baseUrl 兼容
 lib/index.js        Host：agent 工具 + /api/ucap-kb/* 路由 + 系统提示注入
 lib/ucap-kb-api.js  开悟 HTTP 客户端（只依赖 Node 内置模块）
-lib/mock.js         本地模拟后端（mock 打开时顶替 ucap-kb-api）
 lib/store.js        密钥的存取（凭证服务，退化到文件）
 lib/client.js       浏览器半：侧边栏入口 + 主区面板
 lib/viewer.bundle.js 预览引擎构建产物（open-file-viewer）

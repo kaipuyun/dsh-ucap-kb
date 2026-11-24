@@ -14,7 +14,6 @@
 #   · 用户可在 profiles/web/cordis.patch.yml 按 id 覆盖任意配置（只写差异字段）
 #
 # 密钥（API Key → x-api-key）只存 ctx.credentials，不写在这里。
-# mock.enabled 打开时宿主走 lib/mock.js 的本地假数据（面板头会挂「模拟数据」徽标）。
 
 - insert:
     - id: dsh-ucap-kb

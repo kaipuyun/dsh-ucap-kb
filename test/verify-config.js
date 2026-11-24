@@ -9,9 +9,6 @@
  * 用法：node test/verify-config.js
  */
 
-// 回归用例打的是真实客户端链路：显式关掉本地模拟后端（见 lib/mock.js）
-process.env.UCAP_KB_MOCK = '0'
-
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
@@ -55,7 +52,6 @@ function partA() {
     typeof cfg.auth.authorizeUrl === 'string'
     && cfg.auth.authorizeUrl.includes('/#/secretkey')
     && typeof cfg.auth.authorizeUrlProd === 'string')
-  check('模拟后端开关在 mock.enabled', typeof cfg.mock.enabled === 'boolean')
   check('文档解析测试路由已注册', cfg.host.routes.parseTest === '/parse-test')
   check('12 个上游路径齐全',
     ['kbList', 'kbQueryById', 'kbAdd', 'kbDelete', 'docList', 'docStatus', 'docDelete',

@@ -13,9 +13,6 @@
  *
  * 用法：node test/verify-v2-search-auth.js
  */
-// 回归用例打的是真实客户端链路：显式关掉本地模拟后端（见 lib/mock.js）
-process.env.UCAP_KB_MOCK = '0'
-
 const http = require('http')
 const { EventEmitter } = require('events')
 const ucapKb = require('../lib/ucap-kb-api')
@@ -42,7 +39,7 @@ const CHUNKS = [
   { fileName: '冠盛方案.md', content: '第二段原文', pointId: 'p2', corpusId: 'c1' },
 ]
 
-/** 起一个 mock 开普云；mode: ok | stringJson | emptyFail | html | expired | invalid | body401 */
+/** 起一个 mock 开悟服务；mode: ok | stringJson | emptyFail | html | expired | invalid | body401 */
 function startServer(mode) {
   const calls = []
   const server = http.createServer((req, res) => {

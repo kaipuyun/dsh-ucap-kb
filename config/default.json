@@ -50,7 +50,15 @@
       "bizPrefix": "/app-admin/corpus",
       "timeoutMs": 180000,
       "maxBytes": 157286400,
-      "allowedExtensions": ["pdf", "doc", "docx", "md", "txt", "xls", "xlsx"],
+      "allowedExtensions": [
+        "pdf",
+        "doc",
+        "docx",
+        "md",
+        "txt",
+        "xls",
+        "xlsx"
+      ],
       "sizeLimits": {
         "pdf": 157286400,
         "doc": 157286400,
@@ -65,7 +73,15 @@
   "preview": {
     "enabled": true,
     "viewerVersion": "1.0.0",
-    "extensions": ["pdf", "doc", "docx", "md", "txt", "xls", "xlsx"]
+    "extensions": [
+      "pdf",
+      "doc",
+      "docx",
+      "md",
+      "txt",
+      "xls",
+      "xlsx"
+    ]
   },
   "search": {
     "url": "/api/v1/model/chatForSearch",
@@ -89,9 +105,6 @@
   "auth": {
     "authorizeUrl": "http://192.168.1.95/ai-kaiwu-assistant-dev/#/secretkey?source=dsh",
     "authorizeUrlProd": "https://ai.ucap.com.cn/ai-app-assistant/#/secretkey?source=dsh"
-  },
-  "mock": {
-    "enabled": true
   },
   "host": {
     "id": "dsh-ucap-kb",

@@ -14,9 +14,6 @@
 const http = require('http')
 const { EventEmitter } = require('events')
 
-// 这条用例打真实客户端链路：显式关掉本地模拟后端（见 lib/mock.js）
-process.env.UCAP_KB_MOCK = '0'
-
 let failures = 0
 function check(label, cond, detail) {
   console.log((cond ? '  PASS ' : '  FAIL ') + label + (detail ? ' — ' + detail : ''))
@@ -125,7 +122,7 @@ async function main() {
   const { server, calls, baseUrl } = await startServer()
   try {
     const { ctx, tools, routes, creds } = makeCtx()
-    require('../lib/index.js').apply(ctx, { baseUrl, mock: { enabled: false } })
+    require('../lib/index.js').apply(ctx, { baseUrl })
     await creds.modifyRecord('dsh-ucap-kb/api-key', () => ({ kind: 'grant', payload: { token: 'tk' } }))
 
     console.log('\n=== A. 选了库：逐库检索 + 标来源')

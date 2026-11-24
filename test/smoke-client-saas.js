@@ -11,9 +11,9 @@
  *   H. 范围持久化到 localStorage
  *   I. 解除绑定：二次确认 → 回到未绑定
  *   J. key 失效：直接进粘贴页 + 顶部横幅
- *   K. mock 打开时头部有「模拟数据」徽标
+ *   K. 重新打开面板：已绑定直接进主界面，不再重复展示授权完成
  *
- * 网络全部用 mock，不碰真实环境、不需要 API Key。
+ * 宿主接口全部在本地假 fetch 里，不碰真实环境、不需要 API Key。
  *
  * 用法：node test/smoke-client-saas.js
  * React / jsdom 不随插件发布，按下面的候选路径找（可用 DSH_DEPS_DIR 指定）。
@@ -58,12 +58,11 @@ function assert(cond, label, detail) {
   if (!cond) failures++
 }
 
-// ── mock 宿主 ──────────────────────────────────────────────
+// ── 假宿主（fetch 拦截） ────────────────────────────────────
 const calls = []
 const opened = []
 let configured = false
 let tokenValid = null
-let mockMode = true
 // 旧宿主（插件更新过但 DSH 没重启）的 /config 还没有 upload / preview 两段
 let oldHostConfig = false
 
@@ -121,7 +120,6 @@ global.fetch = async (url, init) => {
           test: '/api/ucap-kb/test',
         },
         auth: { authorizeUrl: 'http://192.168.1.95/ai-kaiwu-assistant-dev/#/secretkey?source=dsh' },
-        mock: mockMode,
         poll: { docProgressMs: 4000 },
         paging: { docPageSize: 100, kbPageSize: 200 },
         docStatusMeta: {
@@ -142,7 +140,6 @@ global.fetch = async (url, init) => {
       ok: true,
       configured,
       tokenHint: configured ? 'abcdef****wxyz' : '',
-      mock: mockMode,
       tokenValid: configured ? tokenValid : undefined,
       needBind: tokenValid === false,
     })
@@ -152,7 +149,7 @@ global.fetch = async (url, init) => {
     if (!token) return json({ ok: false, error: 'invalid', message: 'API Key 不能为空' })
     configured = true
     tokenValid = true
-    return json({ ok: true, configured: true, tokenHint: 'abcdef****wxyz', knowledgeBaseTotal: 3, mock: mockMode })
+    return json({ ok: true, configured: true, tokenHint: 'abcdef****wxyz', knowledgeBaseTotal: 3 })
   }
   if (u.startsWith('/api/ucap-kb/logout')) {
     configured = false
@@ -248,7 +245,6 @@ async function main() {
   assert(!!btn('获取授权'), '出现「获取授权」按钮')
   assert(!text().includes('文档解析测试'), '未绑定时不渲染 tab')
   assert(!text().includes('解除绑定'), '未绑定时没有「解除绑定」')
-  assert(text().includes('模拟数据'), 'mock 打开时头部有「模拟数据」徽标')
 
   console.log('\n=== B. 获取授权 → 粘贴页')
   await click(btn('获取授权'))
@@ -388,17 +384,15 @@ async function main() {
   assert(text().includes('API Key 已失效'), '顶部有失效横幅')
   assert(text().includes('需重新绑定'), '头部徽标是「需重新绑定」')
 
-  console.log('\n=== K. 关闭 mock 后不再显示模拟徽标')
-  mockMode = false
+  console.log('\n=== K. 重新打开面板：已绑定直接进主界面')
   configured = true
   tokenValid = true
   await mountFresh()
   assert(text().includes('产品文档库'), '已绑定直接进主界面')
-  assert(!text().includes('模拟数据'), '关掉 mock 后没有「模拟数据」徽标')
+  assert(!text().includes('授权完成'), '不再重复展示「授权完成」页')
 
   console.log('\n=== L. 旧宿主（/config 缺 upload/preview）也能用')
   oldHostConfig = true
-  mockMode = false
   configured = true
   tokenValid = true
   await mountFresh()

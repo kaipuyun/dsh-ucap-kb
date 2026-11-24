@@ -9,9 +9,6 @@
  * 用法：node test/verify-file-routes.js
  */
 
-// 回归用例打的是真实客户端链路：显式关掉本地模拟后端（见 lib/mock.js）
-process.env.UCAP_KB_MOCK = '0'
-
 const http = require('http')
 const { EventEmitter } = require('events')
 
