@@ -1,45 +1,74 @@
-# 开普云知识库
+# 开悟知识库
 
-把开普云（Kaipu Cloud）的知识库接进 DeepSeek Harness：浏览与管理知识库/文件夹、上传文件、删除文件、在知识库里做语义检索。
+把开悟（Kaiwu）的知识库接进 DeepSeek Harness：在开悟 AI 助手申请一个 API Key 完成授权，然后在面板里浏览与管理知识库/文件夹、上传删除文件，并用「文档解析测试」检验检索召回效果。
 
-## 认证
+面板是 SaaS 版：授权走「开悟 AI 助手 → API 密钥页面 → 粘贴回 DSH」，文件管理与检索能力沿用企业版，样式也保持企业版不变。
 
-只用一个请求头：`x-api-key`。
+## 授权
 
-这个密钥需要你手动取一次：登录开普云助手网页版，按 F12 打开开发者工具，在任意一个接口请求的请求头里复制 `x-api-key` 的值。面板里**只填这一个密钥**，点「连接并保存」即可。
+只用一个请求头：`x-api-key`，值就是开悟助手里申请到的 API Key。
 
-- 服务地址由 `lib/schema.js` 提供默认值（生产地址 `https://ai.ucap.com.cn/ai-app-assistant/api`，配置界面隐藏）。
-- 如需指向其它环境，在个人 profile 的 `cordis.patch.yml` 里按 `id: dsh-ucap-kb` 覆盖 `config.baseUrl`。
-- 密钥保存在 DSH 的凭证服务里（键来自 `host.credentials.key`，默认 `dsh-ucap-kb/api-key`），不写进配置文件、界面或 schema；凭证服务不可用时退回 `~/.dsh-ucap-kb/credentials.json`（权限 600）。
+面板是四屏状态机，未绑定的时候**只显示授权流程、不显示 tab**：
 
-保存时会先用它拉一次知识库列表做验证，验证不通过就不会落盘。密钥失效后重新粘贴一次即可，不用重启 DSH。
+| 屏幕 | 内容 | 出图 |
+|---|---|---|
+| 未绑定 | 图标 + 「尚未绑定开悟知识库」+「获取授权」按钮；头部右侧只有「未绑定」徽标 | kb2 |
+| 粘贴 API Key | 跳转卡片（去开悟助手申请）+ API Key 输入框 + 「验证并完成绑定」；右上「取消」 | kb3 |
+| 授权完成 | 绿勾 + 「授权完成」+ 「开悟知识库已成功接入 DeepSeek Harness。」+ 状态/脱敏 Key + 「完成」 | kb4 |
+| 主界面 | 头部（图标 + 标题 + 「解除绑定」+「已绑定」徽标）+ 两个 tab | kb1 |
 
-### 密钥过期 / 失效
+- 跳转地址在 `config/default.json → auth.authorizeUrl`，开发环境是
+  `http://192.168.1.95/ai-kaiwu-assistant-dev/#/secretkey?source=dsh`
+  （助手项目的「API 密钥」页；登录/注册/建 Key 都在那边完成，复制后回到面板粘贴）。
+- 「验证并完成绑定」会先拿这把 Key 打一次 `GET /api/v1/kb/list?pageSize=1`：验证不通过就不落盘，所以不会存进一把错 Key。
+- 绑定成功后**只在这一次**展示「授权完成」页，点「完成」进主界面；之后再打开面板直接进主界面。
+- 「解除绑定」要二次确认，确认后清凭证并回到「尚未绑定」。
+- 使用中 Key 失效（401）：直接回到粘贴页，顶部出现常驻横幅，头部徽标变成「需重新绑定」。
+- 校验失败时除了服务端原话，还会附一句兜底提示：
+  「如果确认 API Key 没贴错，可能是当前环境还没有开放 API Key 申请，请联系管理员。」——
+  `/secretkey` 的接口还没上线时，用户不至于以为是自己贴错了。
 
-服务端对失效密钥返回 HTTP 401，body 一般是 `{"success":true,"code":401,"message":"Token失效，请重新登录!"}`（填错则是 `token非法无效!`）。插件把它归成两类：`auth_expired`（过期/失效）和 `auth_invalid`（非法），两者都算鉴权错误，处理方式一致：
+密钥存在 DSH 的凭证服务里（键来自 `host.credentials.key`，默认 `dsh-ucap-kb/api-key`），不写进配置文件、界面或 schema；凭证服务不可用时退回 `~/.dsh-ucap-kb/credentials.json`（权限 600）。界面上只显示脱敏值：**前 6 位 + `****` + 后 4 位**。
 
-- **打开面板时**：`/api/ucap-kb/status` 会顺手校验一次密钥，失效就直接进「重新绑定开普云账号」页，不会先给你一个点不动的主界面。
-- **使用过程中失效**：主界面顶部出现常驻横幅「x-api-key 已过期，请重新绑定开普云账号。」+「重新绑定」按钮，点开同样到绑定页；头部徽标同时变成「需重新绑定」。重新保存成功后横幅自动消失、数据自动重载。
-- **agent 工具**：返回 `ok:false, error:"auth_expired", needToken:true, needBind:true, expired:true, hint:"…请重新绑定开普云账号…"`，模型会据此提醒用户去面板重新绑定。
-- 网络/服务不可达**不会**被误判成密钥失效（`tokenValid: null`），只有真正 401 才引导重新绑定。
+### 服务地址
+
+`lib/schema.js` 的 `DEFAULT_BASE_URL` 默认指向开发环境 `http://192.168.1.95:14017`（开悟助手 dev 的接口基址）。生产地址 `https://ai.ucap.com.cn/ai-app-assistant/api` 等 `/secretkey` 上生产后，在个人 profile 的 `cordis.patch.yml` 里按 `id: dsh-ucap-kb` 覆盖 `config.baseUrl` 即可，不用改代码。
 
 ## 能力
+
+面板有两个 tab：**知识库** 和 **文档解析测试**。
+
+### 知识库 tab
+
+左栏知识库列表，右栏文件列表，和样式都沿用企业版：
 
 | 能力 | 面板位置 | agent 工具 |
 |---|---|---|
 | 知识库列表 | 左侧列表 | `ucap_kb_list_knowledge_bases` |
 | 新建知识库 | 左侧列表顶部「+」 | `ucap_kb_create_knowledge_base` |
 | 删除知识库 | 左侧列表每行的「×」 | `ucap_kb_delete_knowledge_base` |
-| 文件列表（含子文件夹、名称/状态筛选） | 「文件」页 | `ucap_kb_list_kb_files` |
-| 上传文件 | 「文件」页的「上传文件」 | `ucap_kb_upload_kb_file` |
-| 新建文件夹 | 「文件」页的「新建文件夹」 | `ucap_kb_create_folder` |
-| 删除文件 / 文件夹 | 「文件」页每行的「删除」 | `ucap_kb_delete_kb_file` |
-| 文件夹面包屑导航 | 「文件」页顶部 `全部文件 / 文件夹…` | — |
-| 文件下载 | 「文件」页每行的「下载」 | — |
-| 文件预览 | 「文件」页每行的「预览」 | — |
-| 知识库语义检索 | 「检索」页 | `ucap_kb_search_knowledge` |
+| 文件列表（含子文件夹、名称/状态筛选） | 右栏文件表格 | `ucap_kb_list_kb_files` |
+| 上传文件 | 右栏「上传文件」 | `ucap_kb_upload_kb_file` |
+| 新建文件夹 | 右栏「新建文件夹」 | `ucap_kb_create_folder` |
+| 删除文件 / 文件夹 | 文件行「删除」 | `ucap_kb_delete_kb_file` |
+| 文件夹面包屑导航 | 文件表格上方 `全部文件 / 文件夹…` | — |
+| 文件下载 | 文件行「下载」 | — |
+| 文件预览 | 文件行「预览」 | — |
+
+企业版的「检索」子页已经去掉：检索能力统一挪到「文档解析测试」tab，避免两个入口、两套选库。左栏知识库行首的勾选框也一并去掉（选库只在测试 tab 里做）。
 
 删除是破坏性的：面板里要再点一次「确认删除」；agent 侧必须显式传 `confirm: true`，否则只返回一句「请先向用户确认」。
+
+### 文档解析测试 tab
+
+输入一个问题 → 点「测试」→ 看知识库能召回哪些原文片段，用来验证解析/切片质量。
+
+- 输入框内部右侧有一个设置图标，点开是「选择知识库」弹窗：搜索、全选（含半选态）、每项显示库名、底栏显示已选数量，`取消/确定`。
+- **不选任何库 = 全部知识库**（此时服务端自己解析范围，结果里没有来源库名）。
+- 选了库 = 只测这些库，结果每条片段都会带一个灰色的「· 知识库名」。
+- 选择范围存在 `localStorage['dsh-ucap-kb/test-scope']`，切 tab、关面板、重启 DSH 都还在。
+- 点「测试」是阻塞加载（按钮变「测试中…」），**有多少显示多少、不分页**。
+- 结果卡片沿用现有检索结果列表的样式（`#序号` + `来源：文件名` + 片段），空结果给「没有命中片段」，接口报错原样透传服务端的 `message`。
 
 ## 新增 / 删除知识库与文件夹
 
@@ -52,34 +81,26 @@
 
 `moduleType=5` 表示知识库，`dataType=1` 表示普通库，`graphFlag=0` 表示不启用知识图谱；`type=1` 表示文件夹（`2` 是文件）。删除知识库不可恢复，会连同库内所有文件一起删除。
 
-## 检索是怎么工作的
+## 文档解析测试是怎么工作的
 
-检索调用 `POST /api/v1/model/chatForSearch`（**普通 JSON，非流式**）。报文分两种情况。
+调 `POST /api/ucap-kb/parse-test`（宿主侧），底层是同一个检索接口
+`POST /api/v1/model/chatForSearch`（**普通 JSON，非流式**）。
 
-**选中知识库**（`vars.knowledges` 是助手知识库 ID 字符串数组）：
-
-```json
-{
-  "moduleType": "3",
-  "query": "新冠",
-  "promptCode": "pmt_point_000003",
-  "templateCode": "tpl_point_000003",
-  "vars": {
-    "knowledges": ["助手ID1", "助手ID2"]
-  }
-}
-```
-
-**检索全部知识库**（不传 `vars`，由服务端自行解析当前用户的全部可见知识库）：
+**没选库**（全部知识库）：只发一次请求，不传 `vars`，由服务端自行解析当前用户的全部可见知识库：
 
 ```json
-{
-  "moduleType": "3",
-  "query": "新冠",
-  "promptCode": "pmt_point_000003",
-  "templateCode": "tpl_point_000003"
-}
+{ "moduleType": "3", "query": "新冠", "promptCode": "pmt_point_000003", "templateCode": "tpl_point_000003" }
 ```
+
+**选了库**：`chatForSearch` 返回的分片里没有库标识，只有逐库查一次才知道片段来自哪个库，所以宿主对选中的每个库各发一次：
+
+```json
+{ "moduleType": "3", "query": "新冠", "promptCode": "pmt_point_000003", "templateCode": "tpl_point_000003",
+  "vars": { "knowledges": ["助手ID1"] } }
+```
+
+然后把结果合并、按 `pointId` 去重，每条片段补上 `kbId` / `kbName`。
+个别库不存在会被跳过（记在 `skippedKnowledgeBaseIds`），个别库检索失败只跳过它（记在 `failedKnowledgeBases`），都不拖垮整次测试；鉴权错误照常上抛，面板回粘贴页。
 
 返回外层是 `{ success, code, message, result, timestamp }`。`result` 可能是 JSON 对象/数组，也可能是 JSON 字符串或纯文本，插件统一用 `parseContent` 兼容三种分片形态：
 
@@ -93,7 +114,7 @@
 
 **接口失败原样透传**：`success=false`（包括「检索结果为空」）会直接把服务端 `message` 返回给面板和 agent，不吞成空结果。
 
-不选库时返回 `scope: "all"`，只查指定库时返回 `scope: "selected"`；显式选库时，个别库不存在/不可用会被跳过并记在 `skippedKnowledgeBaseIds`，其余库照常检索。
+不选库时返回 `scope: "all"`，只查指定库时返回 `scope: "selected"`。
 
 ### 文件列表按名称过滤
 
@@ -125,7 +146,7 @@ GET /api/v1/kbdoc/getStatusByCorpus?ids=<文件 id,逗号分隔>
 
 ## 上传是怎么工作的
 
-开普云的上传是**两步**，插件按同样顺序走（`lib/ucap-kb-api.js` 的 `uploadDocument`）：
+开悟的上传是**两步**，插件按同样顺序走（`lib/ucap-kb-api.js` 的 `uploadDocument`）：
 
 1. **传文件本体** —— `POST /sys/common/uploadCorpus`，`multipart/form-data`，两个字段：
 
@@ -199,13 +220,24 @@ node build/build-viewer.mjs
 
 ## 面板
 
-- 侧边栏多一个图标，点开是主区面板。
-- 左侧勾选知识库（决定检索范围），点击库名进入文件列表；「+」新建知识库，每行「×」删除知识库。
-- 「文件」页可上传文件、新建文件夹、删除文件/文件夹，支持名称和状态筛选。
-- 顶部面包屑 `全部文件 / 文件夹1 / 文件夹2` 可直接点任意一级跳转；文件行可「预览」「下载」。
-- 首次使用、或者密钥已失效时，一进面板就是绑定页：**只填 x-api-key**，不用填服务地址。
-- 使用中密钥过期会在顶部弹横幅，点「重新绑定」回到绑定页。
-- 「断开」会删掉保存的凭证。
+- 侧边栏多一个「开悟知识库」图标，点开是主区面板。
+- 首次使用是「尚未绑定」页：点「获取授权」→ 去开悟助手申请 API Key → 回来粘贴 → 「授权完成」→ 进主界面。
+- 主界面头部：图标 + 标题；已绑定时右侧是「解除绑定」（红描边，二次确认）+「已绑定」（绿点徽标），失效时徽标变「需重新绑定」。
+- **知识库** tab：左栏知识库（点击进入文件列表，「+」新建，「×」删除），右栏文件表格（上传 / 新建文件夹 / 状态与名称筛选 / 预览 / 下载 / 删除）与面包屑。
+- **文档解析测试** tab：输入问题 → 「测试」；输入框内右侧图标开「选择知识库」弹窗（可多选，不选=全部）。
+- mock 打开时标题后面会有一个琥珀色「模拟数据」小标签，提醒当前不是真数据。
+
+## 本地模拟（mock）
+
+`/secretkey` 的接口还没上线，拿不到 API Key，所以宿主半带了一份本地假后端 `lib/mock.js`，让面板能直接跑起来看效果。
+
+- 开关：`config/default.json → mock.enabled`（**当前默认 true**），环境变量 `UCAP_KB_MOCK` 优先于配置：
+  `UCAP_KB_MOCK=0` 强制关、`UCAP_KB_MOCK=1` 强制开。
+- 打开后：宿主不访问开悟服务，知识库/文件/检索/上传/下载全部走内存假数据；**绑定仍然是真的**（凭证照样写进凭证服务），只是校验换成「任意非空 key 都通过」。
+- 假数据：3 个知识库、文件夹、各种入库状态（未处理/处理中/处理完成）、检索语料 6 条。上传的文件会 2 秒后变「处理中」、12 秒后变「处理完成」，可以看进度轮询。
+- 想测「Key 失效」的横幅：把 API Key 填成 `expired` 开头即可（返回 `auth_expired`）。
+- 关掉：`UCAP_KB_MOCK=0 dsh web`，或在 profile 里写 `config.mock.enabled: false`。
+- 面板头部的「模拟数据」标签就是用来提醒这件事的；看到它就说明现在不是真数据。
 
 ## 配置
 
@@ -241,6 +273,8 @@ node build/build-viewer.mjs
 
 | 分组 | 内容 |
 |---|---|
+| `auth` | `authorizeUrl`（去开悟助手申请 API Key 的跳转地址）、`authorizeUrlProd`（生产地址备用） |
+| `mock` | `enabled`（本地假后端开关） |
 | `server` | `tokenHeader`（固定 `x-api-key`） |
 | `knowledgeBase` / `doc` | 各上游接口 `url`（含 `download`）、分页、缓存、上传目录与白名单/限额、超时 |
 | `preview` | `enabled`、`viewerVersion` |
@@ -254,17 +288,23 @@ node build/build-viewer.mjs
 ## 回归验证
 
 ```
-node test/verify-config.js          # 配置契约（URL / 参数 / 路由 / 工具名）
-node test/verify-kb-folder.js       # 新增/删除知识库、新增/删除文件夹、失败透传（mock）
-node test/verify-v2-search-auth.js  # 检索 JSON 报文 + 分片三种形态 + 鉴权错误（mock）
+node test/verify-config.js          # 配置契约（URL / 参数 / 路由 / 工具名 / auth / mock）
+node test/verify-kb-folder.js       # 新增/删除知识库、新增/删除文件夹、失败透传（mock 上游）
+node test/verify-v2-search-auth.js  # 检索 JSON 报文 + 分片三种形态 + 鉴权错误（mock 上游）
+node test/verify-parse-test.js      # 文档解析测试：逐库检索、来源标注、跳过不可用库（mock 上游）
 node test/verify-upload.js          # 上传：大小格式化 + multipart（离线）
 node test/verify-upload-limits.js   # 上传白名单 + 分类型大小上限（离线）
-node test/verify-download.js        # 下载流式接口：Range / 206 / 401（mock）
-node test/verify-file-routes.js     # file / preview / viewer.js / config / 上传拦截（mock）
-node test/smoke-client-ui.js        # 面板交互（纯 mock）
+node test/verify-download.js        # 下载流式接口：Range / 206 / 401（mock 上游）
+node test/verify-file-routes.js     # file / preview / viewer.js / config / 上传拦截（mock 上游）
+node test/verify-mock.js            # 本地假后端：绑定/知识库/检索/上传/失效/解绑/关掉 mock
+node test/smoke-client-saas.js      # 面板交互：四屏状态机 + 选库弹窗 + 结果列表（jsdom + 真 React）
 ```
 
-需要真实环境的脚本使用 `UCAP_KB_TOKEN=<x-api-key>` 环境变量。
+`smoke-client-saas.js` 需要 `react` / `react-dom` / `jsdom`（插件自己不依赖它们，测试时才用）：
+默认按 `node_modules` → `/Users/zfy/venus/zd/ai-kaiwu-dsh-plugins/node_modules` 的顺序找，
+也可以用 `DSH_DEPS_DIR=<装了它们的 node_modules>` 指定。
+
+需要真实环境的脚本（`smoke-api.js` 等）使用 `UCAP_KB_TOKEN=<api-key>` 环境变量。
 
 ## 目录
 
@@ -273,7 +313,8 @@ config/default.json 默认配置（接口路径 / 超时 / 分页 / 上限 / 工
 lib/schema.js       DSH 配置 schema（baseUrl 默认值 + hidden）
 lib/config.js       默认值加载 + 深合并 + 扁平 baseUrl 兼容
 lib/index.js        Host：agent 工具 + /api/ucap-kb/* 路由 + 系统提示注入
-lib/ucap-kb-api.js      开普云 HTTP 客户端（只依赖 Node 内置模块）
+lib/ucap-kb-api.js  开悟 HTTP 客户端（只依赖 Node 内置模块）
+lib/mock.js         本地模拟后端（mock 打开时顶替 ucap-kb-api）
 lib/store.js        密钥的存取（凭证服务，退化到文件）
 lib/client.js       浏览器半：侧边栏入口 + 主区面板
 lib/viewer.bundle.js 预览引擎构建产物（open-file-viewer）

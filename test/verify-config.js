@@ -9,6 +9,9 @@
  * 用法：node test/verify-config.js
  */
 
+// 回归用例打的是真实客户端链路：显式关掉本地模拟后端（见 lib/mock.js）
+process.env.UCAP_KB_MOCK = '0'
+
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
@@ -40,10 +43,20 @@ function partA() {
   check('default.json 不再写 baseUrl', DEFAULTS.server.baseUrl === undefined
     && cfg.server.baseUrl === undefined)
   check('认证头为 x-api-key', cfg.server.tokenHeader === 'x-api-key')
-  check('schema 提供生产 baseUrl 且 hidden',
-    !!Config && DEFAULT_BASE_URL === 'https://ai.ucap.com.cn/ai-app-assistant/api'
-    && Config().baseUrl === DEFAULT_BASE_URL
-    && Config.dict.baseUrl.meta.hidden === true)
+  // schemastery 是可选依赖：没装时 Config 为 null（插件照常工作，只是不注册配置 schema），
+  // 这时只校验默认常量，装了再校验 hidden。
+  check('schema 提供开发环境 baseUrl 且 hidden'
+  + (Config ? '' : '（本机没装 schemastery，只校验默认常量）'),
+  DEFAULT_BASE_URL === 'http://192.168.1.95:14017'
+    && (!Config || (Config().baseUrl === DEFAULT_BASE_URL
+      && Config.dict.baseUrl.meta.hidden === true)))
+  // 授权页（开悟助手 /secretkey）与本地模拟开关都由配置提供，可被 profile 覆盖
+  check('授权跳转地址在 auth.authorizeUrl',
+    typeof cfg.auth.authorizeUrl === 'string'
+    && cfg.auth.authorizeUrl.includes('/#/secretkey')
+    && typeof cfg.auth.authorizeUrlProd === 'string')
+  check('模拟后端开关在 mock.enabled', typeof cfg.mock.enabled === 'boolean')
+  check('文档解析测试路由已注册', cfg.host.routes.parseTest === '/parse-test')
   check('12 个上游路径齐全',
     ['kbList', 'kbQueryById', 'kbAdd', 'kbDelete', 'docList', 'docStatus', 'docDelete',
       'docDownload', 'docFolderAdd', 'docAddBatch', 'uploadCorpus', 'chatForSearch']

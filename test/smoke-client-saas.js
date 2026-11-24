@@ -1,0 +1,365 @@
+/**
+ * SaaS 版面板的交互冒烟测试：jsdom + 真 React，把四屏状态机和两个 tab 走一遍。
+ *
+ *   A. 未绑定：只有授权流程，不出现 tab
+ *   B. 获取授权 → 粘贴页：跳转卡片 / 输入框 / 取消
+ *   C. 空 key 不发请求；填 key → 授权完成页（脱敏 key）
+ *   D. 完成 → 主界面：两个 tab + 知识库列表
+ *   E. 知识库 tab：点库 → 文件列表
+ *   F. 文档解析测试：默认全部 → 结果无库名
+ *   G. 选库弹窗：多选 → 确定 → 范围变化 → 结果带库名
+ *   H. 范围持久化到 localStorage
+ *   I. 解除绑定：二次确认 → 回到未绑定
+ *   J. key 失效：直接进粘贴页 + 顶部横幅
+ *   K. mock 打开时头部有「模拟数据」徽标
+ *
+ * 网络全部用 mock，不碰真实环境、不需要 API Key。
+ *
+ * 用法：node test/smoke-client-saas.js
+ * React / jsdom 不随插件发布，按下面的候选路径找（可用 DSH_DEPS_DIR 指定）。
+ */
+const path = require('path')
+const fs = require('fs')
+
+function resolveDep(name) {
+  const candidates = [
+    process.env.DSH_DEPS_DIR,
+    path.join(__dirname, '..', 'node_modules'),
+    '/Users/zfy/venus/zd/ai-kaiwu-dsh-plugins/node_modules',
+  ].filter(Boolean)
+  for (const dir of candidates) {
+    try { return require.resolve(name, { paths: [dir] }) } catch { /* 换下一个目录 */ }
+  }
+  throw new Error('找不到依赖 ' + name + '，可用 DSH_DEPS_DIR 指向一个装了它的 node_modules')
+}
+
+const React = require(resolveDep('react'))
+const ReactDOMClient = require(resolveDep('react-dom/client'))
+const { Simulate } = require(resolveDep('react-dom/test-utils'))
+const { JSDOM } = require(resolveDep('jsdom'))
+
+const { act } = React
+
+const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
+  url: 'http://127.0.0.1:3080/',
+  pretendToBeVisual: true,
+})
+global.window = dom.window
+global.document = dom.window.document
+global.navigator = dom.window.navigator
+global.HTMLElement = dom.window.HTMLElement
+global.Event = dom.window.Event
+global.localStorage = dom.window.localStorage
+global.IS_REACT_ACT_ENVIRONMENT = true
+
+let failures = 0
+function assert(cond, label, detail) {
+  console.log((cond ? '  PASS ' : '  FAIL ') + label + (detail ? ' — ' + detail : ''))
+  if (!cond) failures++
+}
+
+// ── mock 宿主 ──────────────────────────────────────────────
+const calls = []
+const opened = []
+let configured = false
+let tokenValid = null
+let mockMode = true
+
+const KB_LIST = {
+  ok: true, total: 3,
+  knowledgeBases: [
+    { id: 'kb1', name: '产品文档库', createTime: '2026-11-18 10:20:00' },
+    { id: 'kb2', name: '售后工单库', createTime: '2026-11-19 15:02:00' },
+    { id: 'kb3', name: '制度规范库', createTime: '2026-11-20 09:41:00' },
+  ],
+}
+const DOC_LIST = {
+  ok: true, total: 2,
+  items: [
+    { id: 'd1', name: '2026 版', isFolder: true, status: null, progress: null, size: null, createTime: '2026-11-18 10:21:00' },
+    {
+      id: 'd2', name: '产品白皮书.pdf', isFolder: false, status: 2, statusLabel: '处理完成',
+      size: 1894400, sizeText: '1.8 MB', progress: 100, createTime: '2026-11-18 10:22:00',
+    },
+  ],
+}
+const CHUNK_ALL = [{ index: 1, fileName: '产品白皮书.pdf', snippet: '产品定位：面向政企客户的知识库与智能问答平台。' }]
+const CHUNK_PICKED = [
+  { index: 1, fileName: '产品白皮书.pdf', kbId: 'kb1', kbName: '产品文档库', snippet: '产品定位：面向政企客户的知识库与智能问答平台。' },
+  { index: 2, fileName: '差旅报销标准.pdf', kbId: 'kb3', kbName: '制度规范库', snippet: '差旅报销标准：一线城市住宿每晚不超过 600 元。' },
+]
+
+global.fetch = async (url, init) => {
+  const u = String(url)
+  const body = init && init.body
+  calls.push({ url: u, method: (init && init.method) || 'GET', body })
+  const json = (payload) => ({ ok: true, status: 200, json: async () => payload })
+
+  if (u.startsWith('/api/ucap-kb/config')) {
+    return json({
+      ok: true,
+      client: {
+        routes: {
+          status: '/api/ucap-kb/status',
+          auth: '/api/ucap-kb/auth',
+          logout: '/api/ucap-kb/logout',
+          kbs: '/api/ucap-kb/kbs',
+          docs: '/api/ucap-kb/docs',
+          progress: '/api/ucap-kb/progress',
+          file: '/api/ucap-kb/file',
+          preview: '/api/ucap-kb/preview',
+          viewer: '/api/ucap-kb/viewer.js',
+          delete: '/api/ucap-kb/delete',
+          kbAdd: '/api/ucap-kb/kb-add',
+          kbDelete: '/api/ucap-kb/kb-delete',
+          folderAdd: '/api/ucap-kb/folder-add',
+          upload: '/api/ucap-kb/upload',
+          search: '/api/ucap-kb/search',
+          parseTest: '/api/ucap-kb/parse-test',
+          test: '/api/ucap-kb/test',
+        },
+        auth: { authorizeUrl: 'http://192.168.1.95/ai-kaiwu-assistant-dev/#/secretkey?source=dsh' },
+        mock: mockMode,
+        poll: { docProgressMs: 4000 },
+        paging: { docPageSize: 100, kbPageSize: 200 },
+        docStatusMeta: {
+          0: { color: '#9ca3af', key: 'statusPending' },
+          1: { color: '#2563eb', key: 'statusProcessing' },
+          2: { color: '#16a34a', key: 'statusDone' },
+          '-3': { color: '#dc2626', key: 'statusFailed' },
+        },
+        upload: { allowedExtensions: ['pdf', 'doc', 'docx', 'md', 'txt'], sizeLimits: { pdf: 157286400 } },
+        preview: { enabled: true, viewerVersion: '1.0.0', extensions: ['pdf', 'md'] },
+      },
+    })
+  }
+  if (u.startsWith('/api/ucap-kb/status')) {
+    return json({
+      ok: true,
+      configured,
+      tokenHint: configured ? 'abcdef****wxyz' : '',
+      mock: mockMode,
+      tokenValid: configured ? tokenValid : undefined,
+      needBind: tokenValid === false,
+    })
+  }
+  if (u.startsWith('/api/ucap-kb/auth')) {
+    const token = JSON.parse(body || '{}').token || ''
+    if (!token) return json({ ok: false, error: 'invalid', message: 'API Key 不能为空' })
+    configured = true
+    tokenValid = true
+    return json({ ok: true, configured: true, tokenHint: 'abcdef****wxyz', knowledgeBaseTotal: 3, mock: mockMode })
+  }
+  if (u.startsWith('/api/ucap-kb/logout')) {
+    configured = false
+    tokenValid = null
+    return json({ ok: true, removed: true, configured: false })
+  }
+  if (u.startsWith('/api/ucap-kb/kbs')) return json(KB_LIST)
+  if (u.startsWith('/api/ucap-kb/docs')) return json(DOC_LIST)
+  if (u.startsWith('/api/ucap-kb/progress')) return json({ ok: true, items: [] })
+  if (u.startsWith('/api/ucap-kb/parse-test')) {
+    const parsed = JSON.parse(body || '{}')
+    const kbIds = parsed.kbIds || []
+    const chunks = kbIds.length ? CHUNK_PICKED : CHUNK_ALL
+    return json({
+      ok: true,
+      query: parsed.query,
+      scope: kbIds.length ? 'selected' : 'all',
+      matched: chunks.length,
+      returned: chunks.length,
+      chunks,
+    })
+  }
+  return json({ ok: false, error: 'unknown_action', message: 'no route ' + u })
+}
+
+// ── 加载插件（浏览器半） ────────────────────────────────────
+let captured = null
+dom.window.__ModuleLoader__ = { load: (mod) => { captured = mod } }
+const source = fs.readFileSync(path.join(__dirname, '..', 'lib', 'client.js'), 'utf8')
+// eslint-disable-next-line no-new-func
+new Function('window', 'document', 'localStorage', 'fetch', 'console', source)(
+  dom.window, dom.window.document, global.localStorage, global.fetch, console,
+)
+
+function mount() {
+  const reg = []
+  const mod = captured.factory((id) => {
+    if (id === 'react') return React
+    throw new Error('未预期的 require：' + id)
+  })
+  mod.apply({
+    get: () => undefined,
+    effect: (fn) => { fn(); return () => {} },
+    slots: {
+      inject: (key, cb) => { cb(); return () => {} },
+      register: (opts, comp) => { reg.push({ opts, comp }); return () => {} },
+    },
+  })
+  const Comp = reg.find((r) => r.opts.name === 'main').comp
+  return { Comp, reg }
+}
+
+const rootEl = () => dom.window.document.getElementById('root')
+const text = () => rootEl().textContent || ''
+const buttons = () => Array.from(rootEl().querySelectorAll('button'))
+const btn = (label) => buttons().find((b) => (b.textContent || '').trim() === label)
+const byTitle = (title) => Array.from(rootEl().querySelectorAll('button')).find((b) => b.getAttribute('title') === title)
+async function flush() { await act(async () => { await new Promise((r) => setTimeout(r, 0)) }) }
+async function click(el) {
+  assert(!!el, '可点击元素存在')
+  if (!el) return
+  await act(async () => { el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })) })
+  await flush()
+}
+function setInput(el, value) {
+  // 走 React 自己的合成事件，避开 jsdom 下 valueTracker 不触发 onChange 的坑
+  Simulate.change(el, { target: { value } })
+  if (el.value !== value) el.value = value
+}
+function inputByPlaceholder(p) { return rootEl().querySelector('input[placeholder="' + p + '"]') }
+
+let root = null
+async function mountFresh() {
+  if (root) await act(async () => { root.unmount() })
+  rootEl().innerHTML = ''
+  const { Comp } = mount()
+  root = ReactDOMClient.createRoot(rootEl())
+  await act(async () => { root.render(React.createElement(Comp)) })
+  await flush()
+}
+
+async function main() {
+  // 每次测试都从干净状态开始
+  dom.window.localStorage.clear()
+  dom.window.open = (url) => { opened.push(String(url)); return null }
+
+  console.log('\n=== A. 未绑定')
+  configured = false
+  tokenValid = null
+  await mountFresh()
+  assert(text().includes('尚未绑定开悟知识库'), '出现「尚未绑定开悟知识库」')
+  assert(text().includes('未绑定'), '头部徽标是「未绑定」')
+  assert(!!btn('获取授权'), '出现「获取授权」按钮')
+  assert(!text().includes('文档解析测试'), '未绑定时不渲染 tab')
+  assert(!text().includes('解除绑定'), '未绑定时没有「解除绑定」')
+  assert(text().includes('模拟数据'), 'mock 打开时头部有「模拟数据」徽标')
+
+  console.log('\n=== B. 获取授权 → 粘贴页')
+  await click(btn('获取授权'))
+  assert(text().includes('粘贴 API Key'), '出现「粘贴 API Key」')
+  assert(text().includes('点击跳转开悟 AI 助手'), '出现跳转卡片')
+  assert(!!btn('验证并完成绑定'), '出现「验证并完成绑定」')
+  assert(!!btn('取消'), '出现「取消」')
+  const jumpCard = rootEl().querySelector('[role=button]')
+  assert(!!jumpCard, '跳转卡片可点击（role=button）')
+  await click(jumpCard)
+  assert(opened.some((u) => u.includes('/#/secretkey?source=dsh')), '点了跳转到 /secretkey')
+  // 点卡片文字区域以外也要能开：这里点的是按钮本体，已覆盖
+
+  console.log('\n=== C. 校验与授权完成页')
+  const input = inputByPlaceholder('粘贴开悟创建的 API Key')
+  assert(!!input, '有 API Key 输入框')
+  await act(async () => { setInput(input, '   ') })
+  await click(btn('验证并完成绑定'))
+  assert(!calls.some((c) => c.url.startsWith('/api/ucap-kb/auth')), '空 key 不发绑定请求')
+  assert(text().includes('API Key 不能为空'), '空 key 有报错')
+
+  await act(async () => { setInput(inputByPlaceholder('粘贴开悟创建的 API Key'), 'abcdef1234567890wxyz') })
+  await click(btn('验证并完成绑定'))
+  assert(calls.some((c) => c.url.startsWith('/api/ucap-kb/auth')), '发出绑定请求')
+  assert(text().includes('授权完成'), '出现「授权完成」')
+  assert(text().includes('开悟知识库已成功接入 DeepSeek Harness。'), '出现接入说明')
+  assert(text().includes('已授权'), '展示「已授权」')
+  assert(text().includes('abcdef****wxyz'), '展示脱敏后的 API Key')
+  assert(!!btn('完成'), '出现「完成」按钮')
+  assert(text().includes('已绑定'), '头部徽标变成「已绑定」')
+  assert(text().includes('解除绑定'), '已绑定后出现「解除绑定」')
+
+  console.log('\n=== D. 完成 → 主界面')
+  await click(btn('完成'))
+  assert(text().includes('文档解析测试'), '出现「文档解析测试」tab')
+  assert(text().includes('产品文档库'), '知识库列表渲染')
+  assert(calls.some((c) => c.url.startsWith('/api/ucap-kb/kbs')), '拉了知识库列表')
+
+  console.log('\n=== E. 知识库 tab：文件列表')
+  const kbRow = Array.from(rootEl().querySelectorAll('div'))
+    .filter((el) => (el.textContent || '').trim() === '产品文档库')
+    .sort((a, b) => a.querySelectorAll('*').length - b.querySelectorAll('*').length)[0]
+  await click(kbRow)
+  assert(calls.some((c) => c.url.includes('/api/ucap-kb/docs?') && c.url.includes('kbId=kb1')), '请求了文件列表')
+  assert(text().includes('产品白皮书.pdf'), '文件列表出现「产品白皮书.pdf」')
+  assert(text().includes('处理完成'), '状态列渲染')
+  assert(text().includes('1.8 MB'), '大小列渲染')
+
+  console.log('\n=== F. 文档解析测试：默认全部')
+  await click(btn('文档解析测试'))
+  assert(text().includes('全部知识库'), '默认范围是「全部知识库」')
+  const q1 = rootEl().querySelector('input[placeholder^="输入要测试的问题"]')
+  assert(!!q1, '有测试输入框')
+  await act(async () => { setInput(q1, '补贴标准是怎么规定的？') })
+  await click(btn('测试'))
+  const call1 = calls.filter((c) => c.url.startsWith('/api/ucap-kb/parse-test')).pop()
+  assert(!!call1 && JSON.stringify(JSON.parse(call1.body).kbIds) === '[]', '不选库时 kbIds 为空')
+  assert(text().includes('命中 1 条片段'), '展示命中条数')
+  assert(text().includes('产品定位：面向政企客户的知识库与智能问答平台。'), '展示片段正文')
+  assert(!text().includes('· 制度规范库'), '全部模式没有来源库名')
+
+  console.log('\n=== G. 选库弹窗：多选')
+  await click(byTitle('选择知识库'))
+  assert(text().includes('选择知识库'), '弹窗打开')
+  assert(text().includes('全选'), '弹窗有全选')
+  const checks = Array.from(rootEl().querySelectorAll('input[type=checkbox]'))
+  assert(checks.length >= 4, '弹窗里有 全选 + 每个库一个勾选框', 'n=' + checks.length)
+  await click(checks[1])   // 产品文档库
+  await click(checks[3])   // 制度规范库
+  assert(text().includes('已选 2 个'), '底栏显示已选 2 个')
+  await click(btn('确定'))
+  assert(!text().includes('搜索知识库'), '弹窗关闭')
+  assert(text().includes('已选 2 个知识库'), '范围变成「已选 2 个知识库」')
+
+  await act(async () => { setInput(rootEl().querySelector('input[placeholder^="输入要测试的问题"]'), '差旅报销标准') })
+  await click(btn('测试'))
+  const call2 = calls.filter((c) => c.url.startsWith('/api/ucap-kb/parse-test')).pop()
+  const sentIds = JSON.parse(call2.body).kbIds
+  assert(sentIds.length === 2 && sentIds.includes('kb1') && sentIds.includes('kb3'), '选库后带上两个 kbId — ' + JSON.stringify(sentIds))
+  assert(text().includes('· 产品文档库') && text().includes('· 制度规范库'), '结果里带来源库名')
+
+  console.log('\n=== H. 范围持久化')
+  const stored = JSON.parse(dom.window.localStorage.getItem('dsh-ucap-kb/test-scope') || '[]')
+  assert(JSON.stringify(stored) === JSON.stringify(['kb1', 'kb3']), '写入 localStorage', JSON.stringify(stored))
+  await mountFresh()
+  await click(btn('文档解析测试'))
+  assert(text().includes('已选 2 个知识库'), '重新挂载后范围还在')
+
+  console.log('\n=== I. 解除绑定')
+  await click(btn('解除绑定'))
+  assert(text().includes('解除绑定后需要重新粘贴 API Key'), '出现二次确认说明')
+  assert(!calls.some((c) => c.url.startsWith('/api/ucap-kb/logout')), '确认前不发 logout')
+  await click(btn('确认解除'))
+  assert(calls.some((c) => c.url.startsWith('/api/ucap-kb/logout')), '确认后发出 logout')
+  assert(text().includes('尚未绑定开悟知识库'), '回到未绑定页')
+  assert(!text().includes('文档解析测试'), 'tab 消失')
+
+  console.log('\n=== J. key 失效：直接进粘贴页')
+  configured = true
+  tokenValid = false
+  await mountFresh()
+  assert(text().includes('粘贴 API Key'), '失效时直接进粘贴页')
+  assert(text().includes('API Key 已失效'), '顶部有失效横幅')
+  assert(text().includes('需重新绑定'), '头部徽标是「需重新绑定」')
+
+  console.log('\n=== K. 关闭 mock 后不再显示模拟徽标')
+  mockMode = false
+  configured = true
+  tokenValid = true
+  await mountFresh()
+  assert(text().includes('产品文档库'), '已绑定直接进主界面')
+  assert(!text().includes('模拟数据'), '关掉 mock 后没有「模拟数据」徽标')
+
+  console.log('\n结果：' + (failures ? failures + ' 项 FAIL' : '全部 PASS'))
+  process.exitCode = failures ? 1 : 0
+}
+
+main().catch((e) => { console.error(e); process.exitCode = 1 })

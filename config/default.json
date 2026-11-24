@@ -86,6 +86,13 @@
     "defaultTimeoutMs": 30000,
     "bodyLimitBytes": 1048576
   },
+  "auth": {
+    "authorizeUrl": "http://192.168.1.95/ai-kaiwu-assistant-dev/#/secretkey?source=dsh",
+    "authorizeUrlProd": "https://ai.ucap.com.cn/ai-app-assistant/#/secretkey?source=dsh"
+  },
+  "mock": {
+    "enabled": true
+  },
   "host": {
     "id": "dsh-ucap-kb",
     "routePrefix": "/api/ucap-kb",
@@ -106,6 +113,7 @@
       "folderAdd": "/folder-add",
       "upload": "/upload",
       "search": "/search",
+      "parseTest": "/parse-test",
       "test": "/test"
     },
     "prompt": {

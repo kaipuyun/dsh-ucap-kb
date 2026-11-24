@@ -13,6 +13,9 @@
  *
  * 用法：node test/verify-v2-search-auth.js
  */
+// 回归用例打的是真实客户端链路：显式关掉本地模拟后端（见 lib/mock.js）
+process.env.UCAP_KB_MOCK = '0'
+
 const http = require('http')
 const { EventEmitter } = require('events')
 const ucapKb = require('../lib/ucap-kb-api')
@@ -191,8 +194,11 @@ async function partA() {
 
 async function partB() {
   console.log('\n=== B. 鉴权失败')
-  check('AUTH_REBIND_HINT 指向重新绑定', ucapKb.AUTH_REBIND_HINT.includes('重新绑定'))
-  check('提示里用 x-api-key', ucapKb.AUTH_REBIND_HINT.includes('x-api-key'))
+  // SaaS 版走「解除绑定 → 去开悟助手申请 API Key → 粘贴」，不再是 F12 抄 x-api-key
+  check('AUTH_REBIND_HINT 指向重新绑定', ucapKb.AUTH_REBIND_HINT.includes('重新绑定')
+    || ucapKb.AUTH_REBIND_HINT.includes('解除绑定'))
+  check('提示里用 API Key 和开悟入口', ucapKb.AUTH_REBIND_HINT.includes('API Key')
+    && ucapKb.AUTH_REBIND_HINT.includes('开悟'))
   for (const [mode, wantCode, wantWord] of [
     ['expired', 'auth_expired', '重新登录'],
     ['invalid', 'auth_invalid', '非法'],
