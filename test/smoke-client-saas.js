@@ -335,7 +335,7 @@ async function main() {
   await act(async () => { setInput(q1, '补贴标准是怎么规定的？') })
   await click(btn('测试'))
   const call1 = calls.filter((c) => c.url.startsWith('/api/ucap-kb/parse-test')).pop()
-  assert(!!call1 && JSON.stringify(JSON.parse(call1.body).kbIds) === '[]', '不选库时 kbIds 为空')
+  assert(!!call1 && !('kbIds' in JSON.parse(call1.body)), '不选库时不传 kbIds（由后端按全部知识库测试）')
   assert(text().includes('命中 1 条片段'), '展示命中条数')
   assert(text().includes('产品定位：面向政企客户的知识库与智能问答平台。'), '展示片段正文')
   assert(!text().includes('· 制度规范库'), '全部模式没有来源库名')
@@ -366,6 +366,37 @@ async function main() {
   await mountFresh()
   await click(btn('文档解析测试'))
   assert(text().includes('已选 2 个知识库'), '重新挂载后范围还在')
+
+  console.log('\n=== G2. 重新绑定（401 后换号）要清掉旧账号的选库范围')
+  configured = true
+  tokenValid = false
+  await mountFresh()
+  assert(text().includes('粘贴 API Key'), '失效后进粘贴页')
+  const rebindInput = inputByPlaceholder('粘贴开悟创建的 API Key')
+  await act(async () => { setInput(rebindInput, 'newaccount1234567890abcd') })
+  await click(btn('验证并完成绑定'))
+  assert(text().includes('授权完成'), '重绑成功进授权完成页')
+  await click(btn('完成'))
+  assert(text().includes('产品文档库'), '重绑后重新拉知识库列表')
+  await click(btn('文档解析测试'))
+  assert(text().includes('全部知识库'), '重绑后测试范围回到「全部知识库」')
+  assert(!text().includes('已选 2 个知识库'), '旧账号的 2 个选库没有留到新账号')
+  const storedAfterRebind = JSON.parse(dom.window.localStorage.getItem('dsh-ucap-kb/test-scope') || '[]')
+  assert(storedAfterRebind.length === 0, '本地存的选库范围也清了', JSON.stringify(storedAfterRebind))
+  await act(async () => { setInput(rootEl().querySelector('input[placeholder^="输入要测试的问题"]'), '补贴标准') })
+  await click(btn('测试'))
+  const rebindCall = calls.filter((c) => c.url.startsWith('/api/ucap-kb/parse-test')).pop()
+  assert(!('kbIds' in JSON.parse(rebindCall.body)), '重绑后的测试不带旧 kbIds')
+
+  console.log('\n=== G3. 服务端已没有的库，从选库范围里剔除')
+  dom.window.localStorage.setItem('dsh-ucap-kb/test-scope', JSON.stringify(['kb1', 'ghost-kb']))
+  configured = true
+  tokenValid = true
+  await mountFresh()
+  await click(btn('文档解析测试'))
+  assert(text().includes('已选 1 个知识库'), '只保留仍然存在的 kb1')
+  const pruned = JSON.parse(dom.window.localStorage.getItem('dsh-ucap-kb/test-scope') || '[]')
+  assert(JSON.stringify(pruned) === '["kb1"]', '不存在的库 ID 被剔除并写回', JSON.stringify(pruned))
 
   console.log('\n=== I. 解除绑定')
   await click(btn('解除绑定'))
