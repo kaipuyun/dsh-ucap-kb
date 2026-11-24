@@ -58,6 +58,8 @@ function startServer() {
       }
       if (req.url.startsWith('/api/v1/model/chatForSearch')) {
         const ids = parsed && parsed.vars && Array.isArray(parsed.vars.knowledges) ? parsed.vars.knowledges : []
+        // kb2 故意失败：验证「个别库检索失败只跳过它」
+        if (ids[0] === 'kb2') return send({ success: false, code: 500, message: 'kb2 检索引擎超时', result: null })
         return send({ success: true, code: 200, message: '', result: [chunkFor(ids)] })
       }
       return send({ success: false, code: 404, message: 'no route ' + req.url })
@@ -133,12 +135,16 @@ async function main() {
     check('按库各查一次', searches.length === 2, 'calls=' + searches.length)
     check('每次只带一个库', searches.every((c) => c.body.vars && c.body.vars.knowledges.length === 1),
       JSON.stringify(searches.map((c) => c.body.vars)))
-    check('结果 ok', selected.body.ok === true)
-    check('两条片段', selected.body.chunks.length === 2, 'chunks=' + selected.body.chunks.length)
-    const names = selected.body.chunks.map((c) => c.kbName).sort()
-    check('每条都带来源库名', JSON.stringify(names) === JSON.stringify(['库一', '库二']), JSON.stringify(names))
-    check('片段带 kbId', selected.body.chunks.every((c) => c.kbId === 'kb1' || c.kbId === 'kb2'))
+    check('结果 ok（个别库失败不拖垮整次）', selected.body.ok === true)
+    check('好的库照常返回片段', selected.body.chunks.length === 1, 'chunks=' + selected.body.chunks.length)
+    check('片段带来源库名', selected.body.chunks[0].kbName === '库一', selected.body.chunks[0].kbName)
+    check('片段带 kbId', selected.body.chunks[0].kbId === 'kb1')
     check('scope=selected', selected.body.scope === 'selected')
+    check('失败的库记在 failedKnowledgeBases',
+      Array.isArray(selected.body.failedKnowledgeBases)
+      && selected.body.failedKnowledgeBases.length === 1
+      && selected.body.failedKnowledgeBases[0].id === 'kb2',
+      JSON.stringify(selected.body.failedKnowledgeBases))
 
     console.log('\n=== B. 没选库：一次查全部')
     calls.length = 0
@@ -146,8 +152,9 @@ async function main() {
     const allSearches = calls.filter((c) => c.url.startsWith('/api/v1/model/chatForSearch'))
     check('只查一次', allSearches.length === 1, 'calls=' + allSearches.length)
     check('不带 vars.knowledges', !allSearches[0].body.vars, JSON.stringify(allSearches[0].body))
-    check('scope=all', all.body.scope === 'all')
     check('全部模式下没有来源库名', all.body.chunks.every((c) => c.kbName === undefined))
+    // 全部模式是一次请求，上游失败就整体失败，面板会透传服务端 message
+    check('scope=all', all.body.scope === 'all')
 
     console.log('\n=== C. 选中的库都不存在')
     const none = await callRoute(routes, 'POST', '/api/ucap-kb/parse-test', { query: 'x', kbIds: ['ghost'] })

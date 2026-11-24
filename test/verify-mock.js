@@ -15,6 +15,9 @@
  *
  * 用法：node test/verify-mock.js
  */
+// 这条用例专测 mock 后端：即使外部环境变量把它关掉，也要在本进程里打开
+process.env.UCAP_KB_MOCK = '1'
+
 const { EventEmitter } = require('events')
 const mockBackend = require('../lib/mock')
 
@@ -171,6 +174,8 @@ async function partC() {
     query: '差旅报销标准', kbIds: ['kb-mock-1001', 'kb-mock-1003'],
   })
   check('选库=2 个库都有命中', picked.body.scope === 'selected' && picked.body.chunks.length >= 2)
+  check('不截断：returned 等于 matched',
+    picked.body.returned === picked.body.matched, picked.body.returned + '/' + picked.body.matched)
   const names = new Set(picked.body.chunks.map((c) => c.kbName))
   check('每条片段带来源库名', picked.body.chunks.every((c) => !!c.kbName))
   check('两个库都出现在结果里', names.size === 2, JSON.stringify(Array.from(names)))
@@ -232,7 +237,7 @@ async function partE() {
 
   const bind = await callRoute(routes, 'POST', '/api/ucap-kb/auth', { token: 'expired-token' })
   check('过期 key 绑不上', bind.body.ok === false && bind.body.needBind === true)
-  check('带兜底提示（环境可能没开放）', typeof bind.body.fallbackHint === 'string' && bind.body.fallbackHint.includes('API Key'))
+  check('带兜底标记（环境可能没开放）', bind.body.notReady === true)
 }
 
 async function partF() {
@@ -250,6 +255,8 @@ async function partF() {
 
 async function partG() {
   console.log('\n=== G. 关掉 mock 不会命中假数据')
+  // 本文件把 env 钉在 '1'；这一段要验证关掉的分支，临时改成 '0'
+  process.env.UCAP_KB_MOCK = '0'
   mockBackend.resetMockState()
   const h = makeCtx()
   // 指向一个没人监听的端口：关掉 mock 后请求必然失败，说明确实没走 mock
@@ -263,6 +270,7 @@ async function partG() {
 
   const kbs = await callRoute(h.routes, 'GET', '/api/ucap-kb/kbs')
   check('拿不到假知识库', kbs.body.ok !== true || !kbs.body.knowledgeBases)
+  process.env.UCAP_KB_MOCK = '1'
 }
 
 async function main() {

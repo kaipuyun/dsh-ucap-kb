@@ -64,6 +64,8 @@ const opened = []
 let configured = false
 let tokenValid = null
 let mockMode = true
+// 旧宿主（插件更新过但 DSH 没重启）的 /config 还没有 upload / preview 两段
+let oldHostConfig = false
 
 const KB_LIST = {
   ok: true, total: 3,
@@ -128,8 +130,10 @@ global.fetch = async (url, init) => {
           2: { color: '#16a34a', key: 'statusDone' },
           '-3': { color: '#dc2626', key: 'statusFailed' },
         },
-        upload: { allowedExtensions: ['pdf', 'doc', 'docx', 'md', 'txt'], sizeLimits: { pdf: 157286400 } },
-        preview: { enabled: true, viewerVersion: '1.0.0', extensions: ['pdf', 'md'] },
+        ...(oldHostConfig ? {} : {
+          upload: { allowedExtensions: ['pdf', 'doc', 'docx', 'md', 'txt'], sizeLimits: { pdf: 157286400 } },
+          preview: { enabled: true, viewerVersion: '1.0.0', extensions: ['pdf', 'md'] },
+        }),
       },
     })
   }
@@ -293,6 +297,40 @@ async function main() {
   assert(text().includes('处理完成'), '状态列渲染')
   assert(text().includes('1.8 MB'), '大小列渲染')
 
+  console.log('\n=== E2. 文件行：预览 / 下载 / 状态筛选 / 删除')
+  const rowOf = (name) => Array.from(rootEl().querySelectorAll('tr'))
+    .find((tr) => (tr.textContent || '').includes(name))
+  const cellBtn = (name, label) => {
+    const tr = rowOf(name)
+    return tr ? Array.from(tr.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === label) : null
+  }
+
+  const dl = rowOf('产品白皮书.pdf').querySelector('a[download]')
+  assert(!!dl, '文件行有下载链接')
+  assert(dl && dl.getAttribute('href').includes('/api/ucap-kb/file?'), '下载走宿主代理路由')
+  assert(dl && dl.getAttribute('href').includes('mode=attachment'), '下载标记为附件')
+
+  await click(cellBtn('产品白皮书.pdf', '预览'))
+  const iframe = rootEl().querySelector('iframe')
+  assert(!!iframe, '点预览出现 iframe')
+  assert(iframe && iframe.getAttribute('src').includes('/api/ucap-kb/preview?'), '预览走宿主预览页')
+  await click(btn('← 返回列表'))
+  assert(!rootEl().querySelector('iframe'), '返回后回到列表')
+
+  const statusSelect = rootEl().querySelector('select')
+  assert(!!statusSelect, '有状态筛选下拉')
+  await act(async () => { Simulate.change(statusSelect, { target: { value: '1' } }) })
+  await flush()
+  assert(calls.some((c) => c.url.includes('/api/ucap-kb/docs?') && c.url.includes('status=1')),
+    '选了状态就带上 status=1')
+
+  await click(cellBtn('产品白皮书.pdf', '删除'))
+  assert(text().includes('删除后不可恢复'), '删除前出现确认文案')
+  assert(!calls.some((c) => c.url.startsWith('/api/ucap-kb/delete')), '确认前不发删除请求')
+  await click(btn('确认删除'))
+  const delCall = calls.filter((c) => c.url.startsWith('/api/ucap-kb/delete')).pop()
+  assert(!!delCall && JSON.parse(delCall.body).id === 'd2', '确认后删除对应文件')
+
   console.log('\n=== F. 文档解析测试：默认全部')
   await click(btn('文档解析测试'))
   assert(text().includes('全部知识库'), '默认范围是「全部知识库」')
@@ -357,6 +395,24 @@ async function main() {
   await mountFresh()
   assert(text().includes('产品文档库'), '已绑定直接进主界面')
   assert(!text().includes('模拟数据'), '关掉 mock 后没有「模拟数据」徽标')
+
+  console.log('\n=== L. 旧宿主（/config 缺 upload/preview）也能用')
+  oldHostConfig = true
+  mockMode = false
+  configured = true
+  tokenValid = true
+  await mountFresh()
+  assert(text().includes('产品文档库'), '知识库列表照常渲染')
+  const kbRowOld = Array.from(rootEl().querySelectorAll('div'))
+    .filter((el) => (el.textContent || '').trim() === '产品文档库')
+    .sort((a, b) => a.querySelectorAll('*').length - b.querySelectorAll('*').length)[0]
+  await click(kbRowOld)
+  assert(text().includes('产品白皮书.pdf'), '文件列表照常渲染')
+  const rowOld = Array.from(rootEl().querySelectorAll('tr'))
+    .find((tr) => (tr.textContent || '').includes('产品白皮书.pdf'))
+  assert(rowOld && !Array.from(rowOld.querySelectorAll('button')).some((b) => (b.textContent || '').trim() === '预览'),
+    '没有预览配置时不显示「预览」（避免点开空 iframe）')
+  oldHostConfig = false
 
   console.log('\n结果：' + (failures ? failures + ' 项 FAIL' : '全部 PASS'))
   process.exitCode = failures ? 1 : 0
