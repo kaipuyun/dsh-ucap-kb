@@ -480,7 +480,7 @@ async function main() {
   assert(text().includes('至少需要一个单独、能通风的房间'), '渲染出命中片段')
   assert(text().includes('手册.pdf'), '片段标注了来源文件')
 
-  // 4b) 清空选择 → 不选库也能检索（kbIds 为空 = 全部知识库）
+  // 4b) 清空选择 → 不选库也能检索（不传 kbIds = 当前用户全部知识库）
   console.log('\n[4b] 清空选择 → 不选库检索')
   const clearBtn = buttons().find((b) => (b.textContent || '').trim() === '清空选择')
   assert(!!clearBtn, '有「清空选择」按钮')
@@ -495,7 +495,48 @@ async function main() {
   const searchCalls = calls.filter((c) => c.url.includes('/api/ucap-kb/search'))
   assert(searchCalls.length > before, '不选库也发出检索请求（修复前会被拦下）')
   const lastBody = JSON.parse(searchCalls[searchCalls.length - 1].body)
-  assert(Array.isArray(lastBody.kbIds) && lastBody.kbIds.length === 0, 'kbIds 传空数组，由宿主半展开为全部库')
+  assert(!('kbIds' in lastBody), '不选库时不传 kbIds，由后端查询当前用户全部知识库')
+
+  // 4c) 换号重新绑定 → 旧账号的选中知识库不能留到新账号
+  console.log('\n[4c] 重新绑定 → 清空旧账号的选中库')
+  // 先重新打开一个库，让选中集里带上 kb1
+  const kbRowAgain = findByText('div', '新冠知识库')
+  await act(async () => { kbRowAgain.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })) })
+  await flush()
+  assert(text().includes('1 已选'), '打开知识库后选中集里有 1 个库')
+  assert(text().includes('手册.pdf'), '文件列表按 kb1 加载')
+
+  // 进设置重新绑定 token
+  const settingsBtn = buttons().find((b) => (b.textContent || '').trim() === '设置')
+  assert(!!settingsBtn, '有「设置」按钮')
+  await act(async () => { settingsBtn.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })) })
+  await flush()
+  const rebindInput = dom.window.document.querySelector('input[placeholder*="X-API-Key"]')
+  assert(!!rebindInput, '设置页有 token 输入框')
+  await act(async () => { setInputValue(rebindInput, 'eyJhbGciOiJSUzI1NiJ9.other.user.token') })
+  await flush()
+  const rebindForm = dom.window.document.querySelector('form')
+  await act(async () => { rebindForm.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true })) })
+  await flush()
+
+  assert(!text().includes('1 已选'), '重绑后旧账号的选中库被清空')
+  assert(!text().includes('手册.pdf'), '重绑后不再保留上一个账号打开的文件列表')
+  assert(text().includes('还没有知识库'), '重绑后回到未打开知识库的空状态')
+
+  // 再做一次检索：不应带上旧账号的 kbId
+  const searchTab2 = buttons().find((b) => (b.textContent || '').trim() === '检索')
+  await act(async () => { searchTab2.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })) })
+  await flush()
+  const searchInput2 = dom.window.document.querySelector('input[placeholder*="例如"]')
+  await act(async () => { setInputValue(searchInput2, '隔离条件') })
+  await flush()
+  const runBtn3 = buttons().filter((b) => (b.textContent || '').trim() === '检索').pop()
+  await act(async () => { runBtn3.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })) })
+  await flush()
+  const searchCalls2 = calls.filter((c) => c.url.includes('/api/ucap-kb/search'))
+  const rebindBody = JSON.parse(searchCalls2[searchCalls2.length - 1].body)
+  assert(!('kbIds' in rebindBody), '重绑后的检索不传旧 kbIds')
+  assert(text().includes('检索范围：全部知识库'), '重绑后检索范围为全部知识库')
 
   await act(async () => { root.unmount() })
 
@@ -516,7 +557,8 @@ async function main() {
   assert(!!form, '有接入表单')
   await act(async () => { form.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true })) })
   await flush()
-  const authCall = calls.find((c) => c.url.includes('/api/ucap-kb/auth'))
+  // 取最后一次 auth：4c 的重新绑定也会走这个接口
+  const authCall = calls.filter((c) => c.url.includes('/api/ucap-kb/auth')).pop()
   assert(!!authCall, '提交后发出 auth 请求')
   assert(authCall && String(authCall.body).includes('fake.token'), 'auth 请求带上了 token')
 
