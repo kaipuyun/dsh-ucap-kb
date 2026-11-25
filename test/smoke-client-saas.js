@@ -76,6 +76,10 @@ const KB_LIST = {
     { id: 'kb1', name: '产品文档库', createTime: '2026-11-18 10:20:00' },
     { id: 'kb2', name: '售后工单库', createTime: '2026-11-19 15:02:00' },
     { id: 'kb3', name: '制度规范库', createTime: '2026-11-20 09:41:00' },
+    // 别人共享给我的库：只读，不能编辑/删除
+    { id: 'kb4', name: '共享库', createTime: '2026-11-21 10:00:00', isOwner: false, editable: false },
+    // 接入实时语料的库：能看见但打不开
+    { id: 'kb5', name: '实时语料库', createTime: '2026-11-22 10:00:00', accessCorpusType: 2 },
   ],
 }
 const DOC_LIST = {
@@ -351,9 +355,33 @@ async function main() {
   const delCall = calls.filter((c) => c.url.startsWith('/api/ucap-kb/delete')).pop()
   assert(!!delCall && JSON.parse(delCall.body).id === 'd2', '确认后删除对应文件')
 
-  console.log('\n=== E3. 新建知识库弹窗')
+  console.log('\n=== E1b. 共享库 / 实时语料库的权限')
+  // 回到卡片网格
   await click(btn('‹ 返回知识库'))
-  assert(text().includes('新建知识库'), '返回卡片网格')
+  // 卡片 div 上带了 title=库名（只读卡片里可能一个 button 都没有，不能再按 button 找）
+  const cardOf = (name) => rootEl().querySelector('[title="' + name + '"]')
+  const iconsIn = (name) => {
+    const card = cardOf(name)
+    return card ? Array.from(card.querySelectorAll('button')).filter((b) => ['编辑知识库', '删除知识库'].includes(b.getAttribute('title'))) : []
+  }
+  assert(iconsIn('产品文档库').length === 2, '自己的库有编辑 + 删除')
+  assert(iconsIn('共享库').length === 0, '共享库没有编辑/删除')
+
+  calls.length = 0
+  await click(cardOf('共享库'))
+  assert(text().includes('该知识库暂无权限查看详情'), '点共享库提示没有权限')
+  assert(!calls.some((c) => c.url.includes('/api/ucap-kb/docs?')), '共享库不会去拉文件列表')
+  assert(!text().includes('‹ 返回知识库'), '共享库没有进详情页')
+
+  calls.length = 0
+  await click(cardOf('实时语料库'))
+  assert(text().includes('该知识库接入实时语料，无法查看'), '实时语料库提示无法查看')
+  assert(!calls.some((c) => c.url.includes('/api/ucap-kb/docs?')), '实时语料库不会去拉文件列表')
+
+  console.log('\n=== E3. 新建知识库弹窗')
+  // E1b 结束时已经在卡片网格；如果在详情页就先返回
+  if (btn('‹ 返回知识库')) await click(btn('‹ 返回知识库'))
+  assert(text().includes('新建知识库'), '在卡片网格')
   const newTile = Array.from(rootEl().querySelectorAll('button'))
     .find((b) => (b.textContent || '').replace(/\s/g, '').includes('新建知识库'))
   await click(newTile)
