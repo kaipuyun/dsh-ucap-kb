@@ -2,4 +2,6 @@ node_modules/
 .idea/
 *.tgz
 pnpm-lock.yaml
-pnpm-workspace.yaml.scratch/
+pnpm-workspace.yaml
+.scratch/
+
