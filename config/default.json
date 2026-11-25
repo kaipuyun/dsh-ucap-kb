@@ -103,8 +103,7 @@
     "bodyLimitBytes": 1048576
   },
   "auth": {
-    "authorizeUrl": "http://192.168.1.95/ai-kaiwu-assistant-dev/#/secretkey?source=dsh",
-    "authorizeUrlProd": "https://ai.ucap.com.cn/ai-app-assistant/#/secretkey?source=dsh"
+    "authorizeUrl": ""
   },
   "host": {
     "id": "dsh-ucap-kb",

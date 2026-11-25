@@ -47,11 +47,13 @@ function partA() {
   DEFAULT_BASE_URL === 'http://192.168.1.95:14017'
     && (!Config || (Config().baseUrl === DEFAULT_BASE_URL
       && Config.dict.baseUrl.meta.hidden === true)))
-  // 授权页（开悟助手 /secretkey）与本地模拟开关都由配置提供，可被 profile 覆盖
-  check('授权跳转地址在 auth.authorizeUrl',
-    typeof cfg.auth.authorizeUrl === 'string'
-    && cfg.auth.authorizeUrl.includes('/#/secretkey')
-    && typeof cfg.auth.authorizeUrlProd === 'string')
+  // 授权页前缀每个环境都不一样（dev/test/master），所以默认留空、由部署方在 profile 里配；
+  // 留空时面板会把跳转卡片置灰并提示「未配置授权地址」，不会静默失效。
+  check('授权跳转地址默认为空（不写死环境前缀）',
+    typeof cfg.auth.authorizeUrl === 'string' && cfg.auth.authorizeUrl === '')
+  check('授权跳转地址可被 profile 覆盖',
+    loadConfig({ auth: { authorizeUrl: 'https://example.test/prefix/#/secretkey?source=dsh' } })
+      .auth.authorizeUrl === 'https://example.test/prefix/#/secretkey?source=dsh')
   check('文档解析测试路由已注册', cfg.host.routes.parseTest === '/parse-test')
   check('12 个上游路径齐全',
     ['kbList', 'kbQueryById', 'kbAdd', 'kbDelete', 'docList', 'docStatus', 'docDelete',
@@ -206,6 +208,7 @@ async function partD() {
   const { ctx, tools, routes } = makeCtx()
   require('../lib/index.js').apply(ctx, {
     server: { baseUrl: 'http://127.0.0.1:9' },
+    auth: { authorizeUrl: 'https://example.test/prefix/#/secretkey?source=dsh' },
     host: {
       routePrefix: '/custom/api',
       routes: { status: '/state' },
@@ -234,6 +237,7 @@ async function partD() {
   check('上传白名单/限额已下发', Array.isArray(body.client.upload.allowedExtensions)
     && body.client.upload.sizeLimits.pdf === 157286400
     && body.client.upload.sizeLimits.xlsx === 10485760)
+  check('授权跳转地址原样下发', body.client.auth.authorizeUrl === 'https://example.test/prefix/#/secretkey?source=dsh')
   check('预览配置已下发', body.client.preview.enabled === true
     && Array.isArray(body.client.preview.extensions)
     && body.client.preview.extensions.includes('doc'))

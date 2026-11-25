@@ -17,9 +17,9 @@
 | 授权完成 | 绿勾 + 「授权完成」+ 「开悟知识库已成功接入 DeepSeek Harness。」+ 状态/脱敏 Key + 「完成」 | kb4 |
 | 主界面 | 头部（图标 + 标题 + 「解除绑定」+「已绑定」徽标）+ 两个 tab | kb1 |
 
-- 跳转地址在 `config/default.json → auth.authorizeUrl`，开发环境是
-  `http://192.168.1.95/ai-kaiwu-assistant-dev/#/secretkey?source=dsh`
-  （助手项目的「API 密钥」页；登录/注册/建 Key 都在那边完成，复制后回到面板粘贴）。
+- 点「获取授权」会**直接新开**开悟助手的「API 密钥」页，同时面板切到粘贴页；粘贴页里那张卡片也可以再点一次。
+- 因为各环境的页面前缀不同，**授权地址不写死在代码里**：`config/default.json → auth.authorizeUrl` 默认为空，
+  由部署方在 profile 里给（见下）。留空时卡片会置灰并提示「未配置授权地址，请联系管理员」，不会点了没反应。
 - 「验证并完成绑定」会先拿这把 Key 打一次 `GET /api/v1/kb/list?pageSize=1`：验证不通过就不落盘，所以不会存进一把错 Key。
 - 绑定成功后**只在这一次**展示「授权完成」页，点「完成」进主界面；之后再打开面板直接进主界面。
 - 「解除绑定」要二次确认，确认后清凭证并回到「尚未绑定」。
@@ -30,9 +30,25 @@
 
 密钥存在 DSH 的凭证服务里（键来自 `host.credentials.key`，默认 `dsh-ucap-kb/api-key`），不写进配置文件、界面或 schema；凭证服务不可用时退回 `~/.dsh-ucap-kb/credentials.json`（权限 600）。界面上只显示脱敏值：**前 6 位 + `****` + 后 4 位**。
 
-### 服务地址
+### 环境地址（每个环境都不一样，全部走配置）
 
-`lib/schema.js` 的 `DEFAULT_BASE_URL` 默认指向开发环境 `http://192.168.1.95:14017`（开悟助手 dev 的接口基址）。生产地址 `https://ai.ucap.com.cn/ai-app-assistant/api` 等 `/secretkey` 上生产后，在个人 profile 的 `cordis.patch.yml` 里按 `id: dsh-ucap-kb` 覆盖 `config.baseUrl` 即可，不用改代码。
+代码里只留开发环境的接口基址作为默认值，页面前缀和授权地址都由部署方按环境配：
+
+| 环境 | `baseUrl`（接口基址） | `auth.authorizeUrl`（API 密钥页） |
+|---|---|---|
+| dev | `http://192.168.1.95:14017` | `http://192.168.1.95/ai-kaiwu-assistant-dev/#/secretkey?source=dsh` |
+| test | `http://192.168.1.95:24017` | `http://192.168.1.95/ai-kaiwu-assistant-test/#/secretkey?source=dsh` |
+| master / 生产 | `https://ai.ucap.com.cn/ai-app-assistant/api` | `https://ai.ucap.com.cn/ai-app-assistant/#/secretkey?source=dsh` |
+
+在个人 profile 的 `cordis.patch.yml` 里按 `id: dsh-ucap-kb` 覆盖即可，不用改代码：
+
+```yaml
+- id: dsh-ucap-kb
+  config:
+    baseUrl: http://192.168.1.95:14017
+    auth:
+      authorizeUrl: http://192.168.1.95/ai-kaiwu-assistant-dev/#/secretkey?source=dsh
+```
 
 ## 能力
 

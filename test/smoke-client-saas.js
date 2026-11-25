@@ -65,6 +65,8 @@ let configured = false
 let tokenValid = null
 // 旧宿主（插件更新过但 DSH 没重启）的 /config 还没有 upload / preview 两段
 let oldHostConfig = false
+// 模拟配置里没写 auth.authorizeUrl（比如 /config 拉失败或漏配）
+let missingAuthorizeUrl = false
 
 const KB_LIST = {
   ok: true, total: 3,
@@ -119,7 +121,9 @@ global.fetch = async (url, init) => {
           parseTest: '/api/ucap-kb/parse-test',
           test: '/api/ucap-kb/test',
         },
-        auth: { authorizeUrl: 'http://192.168.1.95/ai-kaiwu-assistant-dev/#/secretkey?source=dsh' },
+        auth: missingAuthorizeUrl
+          ? {}
+          : { authorizeUrl: 'http://192.168.1.95/ai-kaiwu-assistant-dev/#/secretkey?source=dsh' },
         poll: { docProgressMs: 4000 },
         paging: { docPageSize: 100, kbPageSize: 200 },
         docStatusMeta: {
@@ -246,8 +250,10 @@ async function main() {
   assert(!text().includes('文档解析测试'), '未绑定时不渲染 tab')
   assert(!text().includes('解除绑定'), '未绑定时没有「解除绑定」')
 
-  console.log('\n=== B. 获取授权 → 粘贴页')
+  console.log('\n=== B. 获取授权 → 直接开申请页 + 进粘贴页')
+  opened.length = 0
   await click(btn('获取授权'))
+  assert(opened.some((u) => u.includes('/#/secretkey?source=dsh')), '点「获取授权」就把 /secretkey 开出来了')
   assert(text().includes('粘贴 API Key'), '出现「粘贴 API Key」')
   assert(text().includes('点击跳转开悟 AI 助手'), '出现跳转卡片')
   assert(!!btn('验证并完成绑定'), '出现「验证并完成绑定」')
@@ -438,6 +444,19 @@ async function main() {
   assert(rowOld && !Array.from(rowOld.querySelectorAll('button')).some((b) => (b.textContent || '').trim() === '预览'),
     '没有预览配置时不显示「预览」（避免点开空 iframe）')
   oldHostConfig = false
+
+  console.log('\n=== H2. 没配授权地址：卡片置灰并说明')
+  missingAuthorizeUrl = true
+  configured = false
+  tokenValid = null
+  opened.length = 0
+  await mountFresh()
+  await click(btn('获取授权'))
+  assert(text().includes('粘贴 API Key'), '仍然进粘贴页（不会卡在未绑定页）')
+  assert(text().includes('未配置授权地址，请联系管理员'), '卡片上有缺失说明')
+  assert(!opened.length, '没有地址时不打开任何链接')
+  assert(!rootEl().querySelector('[role=button]'), '卡片不再伪装成可点')
+  missingAuthorizeUrl = false
 
   console.log('\n结果：' + (failures ? failures + ' 项 FAIL' : '全部 PASS'))
   process.exitCode = failures ? 1 : 0
