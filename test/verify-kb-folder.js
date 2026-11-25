@@ -45,6 +45,13 @@ function startServer(mode) {
         return send({ success: true, code: 200, message: '', result: { id: 'folder1', name: parsedBody.name, type: parsedBody.type, parentId: parsedBody.parentId } })
       }
       if (req.url.startsWith('/api/v1/kbdoc/delete')) return send({ success: true, code: 200, message: '', result: 'ok' })
+      if (req.url.startsWith('/api/v1/kb/edit')) {
+        return send({ success: true, code: 200, message: '', result: { id: parsedBody.id, name: parsedBody.name } })
+      }
+      if (req.url.startsWith('/api/v1/kbdoc/move')) return send({ success: true, code: 200, message: '', result: 'ok' })
+      if (req.url.startsWith('/api/v1/kbdoc/folderTree')) {
+        return send({ success: true, code: 200, message: '', result: [{ id: 'folder1', name: '目录', children: [] }] })
+      }
       if (req.url.startsWith('/api/v1/kb/list')) {
         return send({ success: true, code: 200, message: '', result: { total: 1, records: [{ id: 'kb1', name: '库一' }] } })
       }
@@ -165,6 +172,38 @@ async function partB() {
   } finally { server.close() }
 }
 
+async function partB2() {
+  console.log('\n=== B2. 编辑知识库 / 移动文件 / 文件夹树')
+  const { server, calls, baseUrl } = await startServer('ok')
+  try {
+    const { ctx, routes, creds } = makeCtx()
+    require('../lib/index.js').apply(ctx, { baseUrl })
+    await creds.modifyRecord('dsh-ucap-kb/api-key', () => ({ kind: 'grant', payload: { token: 'tk' } }))
+
+    const edit = await callRoute(routes, 'POST', '/api/ucap-kb/kb-edit', { id: 'kb1', name: '改个名', description: '说明' })
+    check('kb-edit 返回成功', edit.body.ok === true, JSON.stringify(edit.body).slice(0, 120))
+    const editCall = calls.find((c) => c.url.startsWith('/api/v1/kb/edit'))
+    check('kb-edit 走 PUT /api/v1/kb/edit', !!editCall && editCall.method === 'PUT', editCall && editCall.method)
+    check('kb-edit 带 id/name/description',
+      !!editCall && editCall.body.id === 'kb1' && editCall.body.name === '改个名',
+      editCall && JSON.stringify(editCall.body))
+
+    const move = await callRoute(routes, 'POST', '/api/ucap-kb/doc-move', { id: 'doc1', parentId: 'folder1' })
+    check('doc-move 返回成功', move.body.ok === true, JSON.stringify(move.body).slice(0, 120))
+    const moveCall = calls.find((c) => c.url.startsWith('/api/v1/kbdoc/move'))
+    check('doc-move 走 POST /api/v1/kbdoc/move', !!moveCall && moveCall.method === 'POST')
+    check('doc-move 带 id/parentId',
+      !!moveCall && moveCall.body.id === 'doc1' && moveCall.body.parentId === 'folder1',
+      moveCall && JSON.stringify(moveCall.body))
+
+    const tree = await callRoute(routes, 'GET', '/api/ucap-kb/folder-tree?kbId=kb1')
+    check('folder-tree 返回树', tree.body.ok === true && Array.isArray(tree.body.tree) && tree.body.tree[0].id === 'folder1',
+      JSON.stringify(tree.body).slice(0, 120))
+    const treeCall = calls.find((c) => c.url.startsWith('/api/v1/kbdoc/folderTree'))
+    check('folder-tree 带 kbId', !!treeCall && treeCall.url.includes('kbId=kb1'))
+  } finally { server.close() }
+}
+
 async function partC() {
   console.log('\n=== C. 接口失败原样透传')
   const { server, baseUrl } = await startServer('failAdd')
@@ -210,6 +249,7 @@ async function partD() {
 
 async function main() {
   await partA()
+  await partB2()
   await partB()
   await partC()
   await partD()

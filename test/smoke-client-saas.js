@@ -307,9 +307,11 @@ async function main() {
   assert(calls.some((c) => c.url.includes('/api/ucap-kb/docs?') && c.url.includes('kbId=kb1')), '请求了文件列表')
   assert(text().includes('产品白皮书.pdf'), '文件列表出现「产品白皮书.pdf」')
   assert(text().includes('处理完成'), '状态列渲染')
-  assert(text().includes('1.8 MB'), '大小列渲染')
-  assert(!!btn('← 知识库'), '详情页有返回按钮')
-  assert(btn('上传文件'), '详情页有上传按钮')
+  assert(text().includes('docx') || text().includes('pdf'), '类型列渲染')
+  assert(text().includes('创建时间'), '有创建时间列')
+  assert(!!btn('‹ 返回知识库'), '详情页有返回按钮')
+  assert(!!btn('+ 添加文件'), '详情页有「添加文件」按钮')
+  assert(text().includes('创建于'), '详情页显示创建时间')
 
   console.log('\n=== E2. 文件行：预览 / 下载 / 状态筛选 / 删除')
   const rowOf = (name) => Array.from(rootEl().querySelectorAll('tr'))
@@ -324,7 +326,11 @@ async function main() {
   assert(dl && dl.getAttribute('href').includes('/api/ucap-kb/file?'), '下载走宿主代理路由')
   assert(dl && dl.getAttribute('href').includes('mode=attachment'), '下载标记为附件')
 
-  await click(cellBtn('产品白皮书.pdf', '预览'))
+  const rowBtnByTitle = (name, title) => {
+    const tr = rowOf(name)
+    return tr ? Array.from(tr.querySelectorAll('button,a')).find((b) => b.getAttribute('title') === title) : null
+  }
+  await click(rowBtnByTitle('产品白皮书.pdf', '预览'))
   const iframe = rootEl().querySelector('iframe')
   assert(!!iframe, '点预览出现 iframe')
   assert(iframe && iframe.getAttribute('src').includes('/api/ucap-kb/preview?'), '预览走宿主预览页')
@@ -338,7 +344,7 @@ async function main() {
   assert(calls.some((c) => c.url.includes('/api/ucap-kb/docs?') && c.url.includes('status=1')),
     '选了状态就带上 status=1')
 
-  await click(cellBtn('产品白皮书.pdf', '删除'))
+  await click(rowBtnByTitle('产品白皮书.pdf', '删除'))
   assert(text().includes('删除后不可恢复'), '删除前出现确认文案')
   assert(!calls.some((c) => c.url.startsWith('/api/ucap-kb/delete')), '确认前不发删除请求')
   await click(btn('确认删除'))
@@ -346,9 +352,11 @@ async function main() {
   assert(!!delCall && JSON.parse(delCall.body).id === 'd2', '确认后删除对应文件')
 
   console.log('\n=== E3. 新建知识库弹窗')
-  await click(btn('← 知识库'))
+  await click(btn('‹ 返回知识库'))
   assert(text().includes('新建知识库'), '返回卡片网格')
-  await click(btn('+ 新建知识库'))
+  const newTile = Array.from(rootEl().querySelectorAll('button'))
+    .find((b) => (b.textContent || '').replace(/\s/g, '').includes('新建知识库'))
+  await click(newTile)
   assert(!!inputByPlaceholder('知识库名称'), '弹窗里有名称输入框')
   await act(async () => { setInput(inputByPlaceholder('知识库名称'), '面板新建库') })
   await click(btn('创建'))
