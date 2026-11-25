@@ -30,25 +30,21 @@
 
 密钥存在 DSH 的凭证服务里（键来自 `host.credentials.key`，默认 `dsh-ucap-kb/api-key`），不写进配置文件、界面或 schema；凭证服务不可用时退回 `~/.dsh-ucap-kb/credentials.json`（权限 600）。界面上只显示脱敏值：**前 6 位 + `****` + 后 4 位**。
 
-### 环境地址（每个环境都不一样，全部走配置）
+### 环境地址（不用手配）
 
-代码里只留开发环境的接口基址作为默认值，页面前缀和授权地址都由部署方按环境配：
+授权页地址跟着 `baseUrl` 自动走，**部署方不需要单独配**：
 
-| 环境 | `baseUrl`（接口基址） | `auth.authorizeUrl`（API 密钥页） |
-|---|---|---|
-| dev | `http://192.168.1.95:14017` | `http://192.168.1.95/ai-kaiwu-assistant-dev/#/secretkey?source=dsh` |
-| test | `http://192.168.1.95:24017` | `http://192.168.1.95/ai-kaiwu-assistant-test/#/secretkey?source=dsh` |
-| master / 生产 | `https://ai.ucap.com.cn/ai-app-assistant/api` | `https://ai.ucap.com.cn/ai-app-assistant/#/secretkey?source=dsh` |
+| `baseUrl`（接口基址） | 自动使用的 `auth.authorizeUrls[...]` |
+|---|---|
+| `http://192.168.1.95:14017`（dev） | `http://192.168.1.95/ai-kaiwu-assistant-dev/#/secretkey?source=dsh` |
+| `http://192.168.1.95:24017`（test） | `http://192.168.1.95/ai-kaiwu-assistant-test/#/secretkey?source=dsh` |
+| `https://ai.ucap.com.cn/ai-app-assistant/api`（生产） | `https://ai.ucap.com.cn/ai-app-assistant/#/secretkey?source=dsh` |
 
-在个人 profile 的 `cordis.patch.yml` 里按 `id: dsh-ucap-kb` 覆盖即可，不用改代码：
+`config/default.json → auth.authorizeUrls` 是一张「接口基址 → 授权页地址」的表；宿主按当前 `baseUrl`（末尾斜杠会归一，`/api` 结尾的会自动再试一次不带 `/api` 的写法）查表下发。
 
-```yaml
-- id: dsh-ucap-kb
-  config:
-    baseUrl: http://192.168.1.95:14017
-    auth:
-      authorizeUrl: http://192.168.1.95/ai-kaiwu-assistant-dev/#/secretkey?source=dsh
-```
+- 换环境只改 `baseUrl`，授权地址自动跟上；
+- 真的遇到表里没有的地址，才需要显式配一条 `auth.authorizeUrl`（优先级最高）；
+- 两者都没有时面板会提示「未配置授权地址，请联系管理员」，不会点了没反应。
 
 ## 能力
 

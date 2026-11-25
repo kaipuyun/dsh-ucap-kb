@@ -260,6 +260,8 @@ async function main() {
   assert(text().includes('未绑定'), '头部徽标是「未绑定」')
   assert(!!btn('获取授权'), '出现「获取授权」按钮')
   assert(!text().includes('文档解析测试'), '未绑定时不渲染 tab')
+  assert(text().includes('授权流程说明'), '未绑定页有「授权流程说明」')
+  assert(text().includes('7.') && text().includes('返回 DeepSeek Harness'), '流程说明有 9 步（抽查第 7 步）')
   assert(!text().includes('解除绑定'), '未绑定时没有「解除绑定」')
 
   console.log('\n=== B. 获取授权 → 直接开申请页 + 进粘贴页')
@@ -270,6 +272,7 @@ async function main() {
   assert(text().includes('点击跳转开悟 AI 助手'), '出现跳转卡片')
   assert(!!btn('验证并完成绑定'), '出现「验证并完成绑定」')
   assert(!!btn('取消'), '出现「取消」')
+  assert(text().includes('授权流程说明'), '粘贴页也有「授权流程说明」')
   const jumpCard = rootEl().querySelector('[role=button]')
   assert(!!jumpCard, '跳转卡片可点击（role=button）')
   await click(jumpCard)

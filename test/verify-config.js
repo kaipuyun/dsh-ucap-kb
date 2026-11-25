@@ -243,6 +243,39 @@ async function partD() {
     && body.client.preview.extensions.includes('doc'))
 }
 
+// ── F. 授权地址按 baseUrl 自动匹配（部署方不用手配） ────────
+async function partF() {
+  console.log('\n=== F. 授权地址按 baseUrl 自动匹配')
+  const readAuthorizeUrl = async (config) => {
+    const { ctx, routes } = makeCtx()
+    require('../lib/index.js').apply(ctx, config)
+    const res = makeRes()
+    await routes[0].handler(makeReq('GET', '/api/ucap-kb/config'), res)
+    return JSON.parse(res.body).client.auth.authorizeUrl
+  }
+
+  const cases = [
+    ['http://192.168.1.95:14017', 'http://192.168.1.95/ai-kaiwu-assistant-dev/#/secretkey?source=dsh'],
+    ['http://192.168.1.95:14017/', 'http://192.168.1.95/ai-kaiwu-assistant-dev/#/secretkey?source=dsh'],
+    ['http://192.168.1.95:24017', 'http://192.168.1.95/ai-kaiwu-assistant-test/#/secretkey?source=dsh'],
+    ['https://ai.ucap.com.cn/ai-app-assistant/api', 'https://ai.ucap.com.cn/ai-app-assistant/#/secretkey?source=dsh'],
+    ['https://ai.ucap.com.cn/ai-app-assistant', 'https://ai.ucap.com.cn/ai-app-assistant/#/secretkey?source=dsh'],
+  ]
+  for (const [baseUrl, want] of cases) {
+    const got = await readAuthorizeUrl({ server: { baseUrl } })
+    check('baseUrl=' + baseUrl + ' → ' + want.split('/#')[0], got === want, got)
+  }
+
+  const unknown = await readAuthorizeUrl({ server: { baseUrl: 'http://10.0.0.9:9999' } })
+  check('没匹配到的环境不下发地址（面板会提示未配置）', unknown === '', unknown)
+
+  const explicit = await readAuthorizeUrl({
+    server: { baseUrl: 'http://192.168.1.95:14017' },
+    auth: { authorizeUrl: 'https://example.test/override/#/secretkey?source=dsh' },
+  })
+  check('显式 authorizeUrl 优先于自动匹配', explicit === 'https://example.test/override/#/secretkey?source=dsh', explicit)
+}
+
 // ── E. 凭证只存 token ─────────────────────────────────────
 async function partE() {
   console.log('\n=== E. 凭证只存 token')
@@ -267,6 +300,7 @@ async function main() {
   await partC()
   await partD()
   await partE()
+  await partF()
   console.log('\n结果：' + (failures === 0 ? '全部 PASS' : failures + ' 项 FAIL'))
   process.exit(failures === 0 ? 0 : 1)
 }
