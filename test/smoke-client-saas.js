@@ -67,6 +67,8 @@ let tokenValid = null
 let oldHostConfig = false
 // 模拟配置里没写 auth.authorizeUrl（比如 /config 拉失败或漏配）
 let missingAuthorizeUrl = false
+// 让 /parse-test 回上游那种 500「未找到对应智能体」
+let testFails = false
 
 const KB_LIST = {
   ok: true, total: 3,
@@ -170,6 +172,7 @@ global.fetch = async (url, init) => {
   if (u.startsWith('/api/ucap-kb/progress')) return json({ ok: true, items: [] })
   if (u.startsWith('/api/ucap-kb/parse-test')) {
     const parsed = JSON.parse(body || '{}')
+    if (testFails) return json({ ok: false, error: 'api', message: '未找到对应智能体', failedKnowledgeBases: [{ id: 'kb1', name: '产品文档库', message: '未找到对应智能体' }] })
     const kbIds = parsed.kbIds || []
     const chunks = kbIds.length ? CHUNK_PICKED : CHUNK_ALL
     return json({
@@ -469,6 +472,19 @@ async function main() {
   assert(rowOld && !Array.from(rowOld.querySelectorAll('button')).some((b) => (b.textContent || '').trim() === '预览'),
     '没有预览配置时不显示「预览」（避免点开空 iframe）')
   oldHostConfig = false
+
+  console.log('\n=== I2. 检索接口报错：透出原文 + 已知状态翻译')
+  testFails = true
+  configured = true
+  tokenValid = true
+  await mountFresh()
+  await click(btn('文档解析测试'))
+  await act(async () => { setInput(rootEl().querySelector('input[placeholder^="输入要测试的问题"]'), '补贴标准') })
+  await click(btn('测试'))
+  assert(text().includes('未找到对应智能体'), '错误原文透出来')
+  assert(text().includes('还没给 API Key 打通'), '已知状态翻译成可读提示')
+  assert(!text().includes('没有命中片段'), '不再伪装成「没有命中片段」')
+  testFails = false
 
   console.log('\n=== H2. 没配授权地址：卡片置灰并说明')
   missingAuthorizeUrl = true
