@@ -23,6 +23,7 @@ function check(label, cond, detail) {
 const KBS = [
   { id: 'kb1', name: '库一' },
   { id: 'kb2', name: '库二' },
+  { id: 'kb3', name: '库三' },
 ]
 
 function chunkFor(ids) {
@@ -57,6 +58,8 @@ function startServer() {
         const ids = parsed && parsed.vars && Array.isArray(parsed.vars.knowledges) ? parsed.vars.knowledges : []
         // kb2 故意失败：验证「个别库检索失败只跳过它」
         if (ids[0] === 'kb2') return send({ success: false, code: 500, message: 'kb2 检索引擎超时', result: null })
+        // kb3 也失败：用于验证「全部失败要把上游原话透出去」
+        if (ids[0] === 'kb3') return send({ success: false, code: 500, message: '未找到对应智能体', result: null })
         return send({ success: true, code: 200, message: '', result: [chunkFor(ids)] })
       }
       return send({ success: false, code: 404, message: 'no route ' + req.url })
@@ -163,6 +166,13 @@ async function main() {
     check('跳过的库记在 skippedKnowledgeBaseIds',
       JSON.stringify(partial.body.skippedKnowledgeBaseIds) === JSON.stringify(['ghost']),
       JSON.stringify(partial.body.skippedKnowledgeBaseIds))
+
+    console.log('\n=== D2. 选中的库全部失败：把上游原话透出去')
+    const allFail = await callRoute(routes, 'POST', '/api/ucap-kb/parse-test', { query: 'x', kbIds: ['kb2', 'kb3'] })
+    check('返回 ok:false（不是「没有命中片段」）', allFail.body.ok === false, JSON.stringify(allFail.body).slice(0, 160))
+    check('message 是上游原话', allFail.body.message === 'kb2 检索引擎超时', allFail.body.message)
+    check('failedKnowledgeBases 带两个库', Array.isArray(allFail.body.failedKnowledgeBases)
+      && allFail.body.failedKnowledgeBases.length === 2)
 
     console.log('\n=== E. 空问题')
     const empty = await callRoute(routes, 'POST', '/api/ucap-kb/parse-test', { query: '  ', kbIds: [] })

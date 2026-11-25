@@ -161,6 +161,11 @@ global.fetch = async (url, init) => {
     return json({ ok: true, removed: true, configured: false })
   }
   if (u.startsWith('/api/ucap-kb/kbs')) return json(KB_LIST)
+  if (u.startsWith('/api/ucap-kb/kb-add')) {
+    const parsed = JSON.parse(body || '{}')
+    return json({ ok: true, knowledgeBase: { id: 'kb-new', name: parsed.name, description: parsed.description || '' } })
+  }
+  if (u.startsWith('/api/ucap-kb/kb-delete')) return json({ ok: true, deletedId: JSON.parse(body || '{}').id })
   if (u.startsWith('/api/ucap-kb/docs')) return json(DOC_LIST)
   if (u.startsWith('/api/ucap-kb/progress')) return json({ ok: true, items: [] })
   if (u.startsWith('/api/ucap-kb/parse-test')) {
@@ -286,8 +291,10 @@ async function main() {
   console.log('\n=== D. 完成 → 主界面')
   await click(btn('完成'))
   assert(text().includes('文档解析测试'), '出现「文档解析测试」tab')
-  assert(text().includes('产品文档库'), '知识库列表渲染')
+  assert(text().includes('产品文档库'), '知识库卡片渲染')
   assert(calls.some((c) => c.url.startsWith('/api/ucap-kb/kbs')), '拉了知识库列表')
+  assert(text().includes('暂无描述信息'), '没有简介的卡片显示占位文案')
+  assert(text().includes('新建知识库'), '卡片网格里有「新建知识库」卡片')
 
   console.log('\n=== E. 知识库 tab：文件列表')
   const kbRow = Array.from(rootEl().querySelectorAll('div'))
@@ -298,6 +305,8 @@ async function main() {
   assert(text().includes('产品白皮书.pdf'), '文件列表出现「产品白皮书.pdf」')
   assert(text().includes('处理完成'), '状态列渲染')
   assert(text().includes('1.8 MB'), '大小列渲染')
+  assert(!!btn('← 知识库'), '详情页有返回按钮')
+  assert(btn('上传文件'), '详情页有上传按钮')
 
   console.log('\n=== E2. 文件行：预览 / 下载 / 状态筛选 / 删除')
   const rowOf = (name) => Array.from(rootEl().querySelectorAll('tr'))
@@ -332,6 +341,22 @@ async function main() {
   await click(btn('确认删除'))
   const delCall = calls.filter((c) => c.url.startsWith('/api/ucap-kb/delete')).pop()
   assert(!!delCall && JSON.parse(delCall.body).id === 'd2', '确认后删除对应文件')
+
+  console.log('\n=== E3. 新建知识库弹窗')
+  await click(btn('← 知识库'))
+  assert(text().includes('新建知识库'), '返回卡片网格')
+  await click(btn('+ 新建知识库'))
+  assert(!!inputByPlaceholder('知识库名称'), '弹窗里有名称输入框')
+  await act(async () => { setInput(inputByPlaceholder('知识库名称'), '面板新建库') })
+  await click(btn('创建'))
+  const addCall = calls.filter((c) => c.url.startsWith('/api/ucap-kb/kb-add')).pop()
+  assert(!!addCall && JSON.parse(addCall.body).name === '面板新建库', '发出新增知识库请求')
+  assert(!inputByPlaceholder('知识库名称'), '创建后弹窗关闭')
+  // 回到某个库，后面的用例还要用文件列表
+  const kbRowBack = Array.from(rootEl().querySelectorAll('div'))
+    .filter((el) => (el.textContent || '').trim() === '产品文档库')
+    .sort((a, b) => a.querySelectorAll('*').length - b.querySelectorAll('*').length)[0]
+  await click(kbRowBack)
 
   console.log('\n=== F. 文档解析测试：默认全部')
   await click(btn('文档解析测试'))
