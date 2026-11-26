@@ -192,6 +192,11 @@ GET /api/v1/kbdoc/getStatusByCorpus?ids=<文件 id,逗号分隔>
 
 面板里「上传文件」支持多选，串行一个个传；浏览器把文件字节直接 POST 给宿主半的 `/api/ucap-kb/upload`，文件名走 `x-file-name` 头（URL 编码），不套 multipart。agent 侧 `ucap_kb_upload_kb_file` 直接读本机路径。
 
+> ⚠️ **已知接口限制（2026-11-26 实测）**：dev 上 `POST /sys/common/uploadCorpus` 对 **API Key** 返回
+> `403 该接口不允许通过 API Key 访问`（同一个 key 调 `kb/list`、`kbdoc/list` 都正常；助手产品上传用的是 SSO 会话）。
+> 也就是说**上传功能需要后端放开 API Key 权限**才能用，插件侧无法绕过。
+> 面板遇到这种 403 时只在文件列表里显示原因，不会再把用户踢去重新绑定（403 ≠ key 失效）。
+
 **上传白名单与单文件上限**（`config/default.json → doc.upload`，浏览器与宿主共用同一份）：
 
 | 类型 | 上限 |

@@ -122,6 +122,54 @@ function offline() {
   check(mp.body.length > Buffer.from('hello').length, 'body 含文件字节')
 }
 
+// ── 403 不等于 key 失效（上传接口对 API Key 不开放时不能把人踢去重新绑定） ──
+async function forbiddenVsAuth() {
+  console.log('\n=== 2b) 上传接口 403 / 401 的区分 ===')
+  const http = require('http')
+
+  const startUpstream = (payload, status) => new Promise((resolve) => {
+    const server = http.createServer((req, res) => {
+      req.resume()
+      req.on('end', () => {
+        res.writeHead(status, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify(payload))
+      })
+    })
+    server.listen(0, '127.0.0.1', () => resolve(server))
+  })
+
+  // 403：接口不允许通过 API Key 访问 —— key 本身是好的，不该提示重新绑定
+  const s403 = await startUpstream({ success: false, code: 403, message: '该接口不允许通过 API Key 访问' }, 403)
+  try {
+    const creds = makeCreds()
+    const { ctx, routes } = makeCtx(creds)
+    require('../lib/index.js').apply(ctx, { baseUrl: 'http://127.0.0.1:' + s403.address().port })
+    await creds.modifyRecord('dsh-ucap-kb/api-key', () => ({ kind: 'grant', payload: { token: 'tk' } }))
+    const r = await callRoute(routes, 'POST', '/api/ucap-kb/upload?kbId=kb1', Buffer.from('hello'), {
+      'x-file-name': 'a.md', 'content-length': '5', 'content-type': 'text/markdown',
+    })
+    check(r.body && r.body.ok === false, '403 时上传失败', r.body && r.body.message)
+    check(r.body && r.body.error === 'forbidden', '403 归类为 forbidden（不是鉴权错）', r.body && r.body.error)
+    check(r.body && !r.body.needBind, '403 不要求重新绑定', JSON.stringify(r.body && r.body.needBind))
+    check(!ucapKb.isAuthError({ code: 'forbidden', status: 403 }), 'isAuthError 不再把 403 当鉴权')
+  } finally { s403.close() }
+
+  // 401：真的 key 过期 —— 仍要走重新绑定
+  const s401 = await startUpstream({ success: false, code: 401, message: 'Token失效，请重新登录!' }, 401)
+  try {
+    const creds = makeCreds()
+    const { ctx, routes } = makeCtx(creds)
+    require('../lib/index.js').apply(ctx, { baseUrl: 'http://127.0.0.1:' + s401.address().port })
+    await creds.modifyRecord('dsh-ucap-kb/api-key', () => ({ kind: 'grant', payload: { token: 'tk' } }))
+    const r = await callRoute(routes, 'POST', '/api/ucap-kb/upload?kbId=kb1', Buffer.from('hello'), {
+      'x-file-name': 'a.md', 'content-length': '5', 'content-type': 'text/markdown',
+    })
+    check(r.body && r.body.ok === false, '401 时上传失败')
+    check(r.body && r.body.error === 'auth_expired', '401 归类为 auth_expired', r.body && r.body.error)
+    check(r.body && r.body.needBind === true, '401 要求重新绑定')
+  } finally { s401.close() }
+}
+
 // ── 在线部分 ────────────────────────────────────────────────
 async function online() {
   const creds = makeCreds()
@@ -293,6 +341,7 @@ async function realSocket(routes, delTool) {
 
 ;(async () => {
   offline()
+  await forbiddenVsAuth()
   if (!TOKEN) {
     console.log('\n（没有 KPU_TOKEN / UCAP_KB_TOKEN，跳过在线部分）')
   } else {
