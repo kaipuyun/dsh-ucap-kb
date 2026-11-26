@@ -54,7 +54,7 @@ function partA() {
   check('授权跳转地址可被 profile 覆盖',
     loadConfig({ auth: { authorizeUrl: 'https://example.test/prefix/#/secretkey?source=dsh' } })
       .auth.authorizeUrl === 'https://example.test/prefix/#/secretkey?source=dsh')
-  check('文档解析测试路由已注册', cfg.host.routes.parseTest === '/parse-test')
+  check('语义搜索测试路由已注册', cfg.host.routes.searchTest === '/search-test')
   check('12 个上游路径齐全',
     ['kbList', 'kbQueryById', 'kbAdd', 'kbDelete', 'docList', 'docStatus', 'docDelete',
       'docDownload', 'docFolderAdd', 'docAddBatch', 'uploadCorpus', 'chatForSearch']

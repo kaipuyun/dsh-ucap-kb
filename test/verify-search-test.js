@@ -1,5 +1,5 @@
 /**
- * 回归验证：文档解析测试（/api/ucap-kb/parse-test）的真实链路。
+ * 回归验证：语义搜索测试（/api/ucap-kb/search-test）的真实链路。
  *
  *   A. 选了库 → 逐库各查一次，每条片段带 kbName
  *   B. 没选库 → 只查一次、不带 vars，片段没有 kbName（服务端自己解析范围）
@@ -9,7 +9,7 @@
  *
  * 全部走本地 mock 上游，不需要真实环境、不依赖 UCAP_KB_TOKEN。
  *
- * 用法：node test/verify-parse-test.js
+ * 用法：node test/verify-search-test.js
  */
 const http = require('http')
 const { EventEmitter } = require('events')
@@ -130,7 +130,7 @@ async function main() {
 
     console.log('\n=== A. 选了库：逐库检索 + 标来源')
     calls.length = 0
-    const selected = await callRoute(routes, 'POST', '/api/ucap-kb/parse-test', { query: '补贴标准', kbIds: ['kb1', 'kb2'] })
+    const selected = await callRoute(routes, 'POST', '/api/ucap-kb/search-test', { query: '补贴标准', kbIds: ['kb1', 'kb2'] })
     const searches = calls.filter((c) => c.url.startsWith('/api/v1/model/chatForSearch'))
     check('按库各查一次', searches.length === 2, 'calls=' + searches.length)
     check('每次只带一个库', searches.every((c) => c.body.vars && c.body.vars.knowledges.length === 1),
@@ -148,7 +148,7 @@ async function main() {
 
     console.log('\n=== B. 没选库：一次查全部')
     calls.length = 0
-    const all = await callRoute(routes, 'POST', '/api/ucap-kb/parse-test', { query: '补贴标准', kbIds: [] })
+    const all = await callRoute(routes, 'POST', '/api/ucap-kb/search-test', { query: '补贴标准', kbIds: [] })
     const allSearches = calls.filter((c) => c.url.startsWith('/api/v1/model/chatForSearch'))
     check('只查一次', allSearches.length === 1, 'calls=' + allSearches.length)
     check('不带 vars.knowledges', !allSearches[0].body.vars, JSON.stringify(allSearches[0].body))
@@ -157,25 +157,25 @@ async function main() {
     check('scope=all', all.body.scope === 'all')
 
     console.log('\n=== C. 选中的库都不存在')
-    const none = await callRoute(routes, 'POST', '/api/ucap-kb/parse-test', { query: 'x', kbIds: ['ghost'] })
+    const none = await callRoute(routes, 'POST', '/api/ucap-kb/search-test', { query: 'x', kbIds: ['ghost'] })
     check('返回 not_found', none.body.ok === false && none.body.error === 'not_found', JSON.stringify(none.body))
 
     console.log('\n=== D. 部分库不存在：跳过不拖累')
-    const partial = await callRoute(routes, 'POST', '/api/ucap-kb/parse-test', { query: 'x', kbIds: ['kb1', 'ghost'] })
+    const partial = await callRoute(routes, 'POST', '/api/ucap-kb/search-test', { query: 'x', kbIds: ['kb1', 'ghost'] })
     check('仍然返回结果', partial.body.ok === true && partial.body.chunks.length === 1)
     check('跳过的库记在 skippedKnowledgeBaseIds',
       JSON.stringify(partial.body.skippedKnowledgeBaseIds) === JSON.stringify(['ghost']),
       JSON.stringify(partial.body.skippedKnowledgeBaseIds))
 
     console.log('\n=== D2. 选中的库全部失败：把上游原话透出去')
-    const allFail = await callRoute(routes, 'POST', '/api/ucap-kb/parse-test', { query: 'x', kbIds: ['kb2', 'kb3'] })
+    const allFail = await callRoute(routes, 'POST', '/api/ucap-kb/search-test', { query: 'x', kbIds: ['kb2', 'kb3'] })
     check('返回 ok:false（不是「没有命中片段」）', allFail.body.ok === false, JSON.stringify(allFail.body).slice(0, 160))
     check('message 是上游原话', allFail.body.message === 'kb2 检索引擎超时', allFail.body.message)
     check('failedKnowledgeBases 带两个库', Array.isArray(allFail.body.failedKnowledgeBases)
       && allFail.body.failedKnowledgeBases.length === 2)
 
     console.log('\n=== E. 空问题')
-    const empty = await callRoute(routes, 'POST', '/api/ucap-kb/parse-test', { query: '  ', kbIds: [] })
+    const empty = await callRoute(routes, 'POST', '/api/ucap-kb/search-test', { query: '  ', kbIds: [] })
     check('返回 invalid', empty.body.ok === false && empty.body.error === 'invalid')
 
     console.log('\n=== F. 工具侧不受影响')

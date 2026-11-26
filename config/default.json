@@ -140,7 +140,7 @@
       "folderAdd": "/folder-add",
       "upload": "/upload",
       "search": "/search",
-      "parseTest": "/parse-test",
+      "searchTest": "/search-test",
       "test": "/test",
       "kbEdit": "/kb-edit",
       "docMove": "/doc-move",

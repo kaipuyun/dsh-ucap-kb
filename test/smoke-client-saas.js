@@ -6,7 +6,7 @@
  *   C. 空 key 不发请求；填 key → 授权完成页（脱敏 key）
  *   D. 完成 → 主界面：两个 tab + 知识库列表
  *   E. 知识库 tab：点库 → 文件列表
- *   F. 文档解析测试：默认全部 → 结果无库名
+ *   F. 语义搜索测试：默认全部 → 结果无库名
  *   G. 选库弹窗：多选 → 确定 → 范围变化 → 结果带库名
  *   H. 范围持久化到 localStorage
  *   I. 解除绑定：二次确认 → 回到未绑定
@@ -67,7 +67,7 @@ let tokenValid = null
 let oldHostConfig = false
 // 模拟配置里没写 auth.authorizeUrl（比如 /config 拉失败或漏配）
 let missingAuthorizeUrl = false
-// 让 /parse-test 回上游那种 500「未找到对应智能体」
+// 让 /search-test 回上游那种 500「未找到对应智能体」
 let testFails = false
 
 const KB_LIST = {
@@ -124,7 +124,7 @@ global.fetch = async (url, init) => {
           folderAdd: '/api/ucap-kb/folder-add',
           upload: '/api/ucap-kb/upload',
           search: '/api/ucap-kb/search',
-          parseTest: '/api/ucap-kb/parse-test',
+          searchTest: '/api/ucap-kb/search-test',
           test: '/api/ucap-kb/test',
         },
         auth: missingAuthorizeUrl
@@ -174,7 +174,7 @@ global.fetch = async (url, init) => {
   if (u.startsWith('/api/ucap-kb/kb-delete')) return json({ ok: true, deletedId: JSON.parse(body || '{}').id })
   if (u.startsWith('/api/ucap-kb/docs')) return json(DOC_LIST)
   if (u.startsWith('/api/ucap-kb/progress')) return json({ ok: true, items: [] })
-  if (u.startsWith('/api/ucap-kb/parse-test')) {
+  if (u.startsWith('/api/ucap-kb/search-test')) {
     const parsed = JSON.parse(body || '{}')
     if (testFails) return json({ ok: false, error: 'api', message: '未找到对应智能体', failedKnowledgeBases: [{ id: 'kb1', name: '产品文档库', message: '未找到对应智能体' }] })
     const kbIds = parsed.kbIds || []
@@ -259,7 +259,7 @@ async function main() {
   assert(text().includes('尚未绑定开悟知识库'), '出现「尚未绑定开悟知识库」')
   assert(text().includes('未绑定'), '头部徽标是「未绑定」')
   assert(!!btn('获取授权'), '出现「获取授权」按钮')
-  assert(!text().includes('文档解析测试'), '未绑定时不渲染 tab')
+  assert(!text().includes('语义搜索测试'), '未绑定时不渲染 tab')
   assert(text().includes('授权流程说明'), '未绑定页有「授权流程说明」')
   assert(text().includes('7.') && text().includes('返回 DeepSeek Harness'), '流程说明有 9 步（抽查第 7 步）')
   assert(!text().includes('解除绑定'), '未绑定时没有「解除绑定」')
@@ -300,7 +300,7 @@ async function main() {
 
   console.log('\n=== D. 完成 → 主界面')
   await click(btn('完成'))
-  assert(text().includes('文档解析测试'), '出现「文档解析测试」tab')
+  assert(text().includes('语义搜索测试'), '出现「语义搜索测试」tab')
   assert(text().includes('产品文档库'), '知识库卡片渲染')
   assert(calls.some((c) => c.url.startsWith('/api/ucap-kb/kbs')), '拉了知识库列表')
   assert(text().includes('暂无描述信息'), '没有简介的卡片显示占位文案')
@@ -400,14 +400,14 @@ async function main() {
     .sort((a, b) => a.querySelectorAll('*').length - b.querySelectorAll('*').length)[0]
   await click(kbRowBack)
 
-  console.log('\n=== F. 文档解析测试：默认全部')
-  await click(btn('文档解析测试'))
+  console.log('\n=== F. 语义搜索测试：默认全部')
+  await click(btn('语义搜索测试'))
   assert(text().includes('全部知识库'), '默认范围是「全部知识库」')
   const q1 = rootEl().querySelector('input[placeholder^="输入要测试的问题"]')
   assert(!!q1, '有测试输入框')
   await act(async () => { setInput(q1, '补贴标准是怎么规定的？') })
   await click(btn('测试'))
-  const call1 = calls.filter((c) => c.url.startsWith('/api/ucap-kb/parse-test')).pop()
+  const call1 = calls.filter((c) => c.url.startsWith('/api/ucap-kb/search-test')).pop()
   assert(!!call1 && !('kbIds' in JSON.parse(call1.body)), '不选库时不传 kbIds（由后端按全部知识库测试）')
   assert(text().includes('命中 1 条片段'), '展示命中条数')
   assert(text().includes('产品定位：面向政企客户的知识库与智能问答平台。'), '展示片段正文')
@@ -428,7 +428,7 @@ async function main() {
 
   await act(async () => { setInput(rootEl().querySelector('input[placeholder^="输入要测试的问题"]'), '差旅报销标准') })
   await click(btn('测试'))
-  const call2 = calls.filter((c) => c.url.startsWith('/api/ucap-kb/parse-test')).pop()
+  const call2 = calls.filter((c) => c.url.startsWith('/api/ucap-kb/search-test')).pop()
   const sentIds = JSON.parse(call2.body).kbIds
   assert(sentIds.length === 2 && sentIds.includes('kb1') && sentIds.includes('kb3'), '选库后带上两个 kbId — ' + JSON.stringify(sentIds))
   assert(text().includes('· 产品文档库') && text().includes('· 制度规范库'), '结果里带来源库名')
@@ -437,7 +437,7 @@ async function main() {
   const stored = JSON.parse(dom.window.localStorage.getItem('dsh-ucap-kb/test-scope') || '[]')
   assert(JSON.stringify(stored) === JSON.stringify(['kb1', 'kb3']), '写入 localStorage', JSON.stringify(stored))
   await mountFresh()
-  await click(btn('文档解析测试'))
+  await click(btn('语义搜索测试'))
   assert(text().includes('已选 2 个知识库'), '重新挂载后范围还在')
 
   console.log('\n=== G2. 重新绑定（401 后换号）要清掉旧账号的选库范围')
@@ -451,14 +451,14 @@ async function main() {
   assert(text().includes('授权完成'), '重绑成功进授权完成页')
   await click(btn('完成'))
   assert(text().includes('产品文档库'), '重绑后重新拉知识库列表')
-  await click(btn('文档解析测试'))
+  await click(btn('语义搜索测试'))
   assert(text().includes('全部知识库'), '重绑后测试范围回到「全部知识库」')
   assert(!text().includes('已选 2 个知识库'), '旧账号的 2 个选库没有留到新账号')
   const storedAfterRebind = JSON.parse(dom.window.localStorage.getItem('dsh-ucap-kb/test-scope') || '[]')
   assert(storedAfterRebind.length === 0, '本地存的选库范围也清了', JSON.stringify(storedAfterRebind))
   await act(async () => { setInput(rootEl().querySelector('input[placeholder^="输入要测试的问题"]'), '补贴标准') })
   await click(btn('测试'))
-  const rebindCall = calls.filter((c) => c.url.startsWith('/api/ucap-kb/parse-test')).pop()
+  const rebindCall = calls.filter((c) => c.url.startsWith('/api/ucap-kb/search-test')).pop()
   assert(!('kbIds' in JSON.parse(rebindCall.body)), '重绑后的测试不带旧 kbIds')
 
   console.log('\n=== G3. 服务端已没有的库，从选库范围里剔除')
@@ -466,7 +466,7 @@ async function main() {
   configured = true
   tokenValid = true
   await mountFresh()
-  await click(btn('文档解析测试'))
+  await click(btn('语义搜索测试'))
   assert(text().includes('已选 1 个知识库'), '只保留仍然存在的 kb1')
   const pruned = JSON.parse(dom.window.localStorage.getItem('dsh-ucap-kb/test-scope') || '[]')
   assert(JSON.stringify(pruned) === '["kb1"]', '不存在的库 ID 被剔除并写回', JSON.stringify(pruned))
@@ -478,7 +478,7 @@ async function main() {
   await click(btn('确认解除'))
   assert(calls.some((c) => c.url.startsWith('/api/ucap-kb/logout')), '确认后发出 logout')
   assert(text().includes('尚未绑定开悟知识库'), '回到未绑定页')
-  assert(!text().includes('文档解析测试'), 'tab 消失')
+  assert(!text().includes('语义搜索测试'), 'tab 消失')
 
   console.log('\n=== J. key 失效：直接进粘贴页')
   configured = true
@@ -517,7 +517,7 @@ async function main() {
   configured = true
   tokenValid = true
   await mountFresh()
-  await click(btn('文档解析测试'))
+  await click(btn('语义搜索测试'))
   await act(async () => { setInput(rootEl().querySelector('input[placeholder^="输入要测试的问题"]'), '补贴标准') })
   await click(btn('测试'))
   assert(text().includes('未找到对应智能体'), '错误原文透出来')
