@@ -222,10 +222,7 @@ async function partC() {
 
     // 直接塞一个密钥（绕过 auth 路由的验证，因为 mock 会 401）
     const creds = ctx.get('credentials')
-    await creds.modifyRecord('dsh-ucap-kb/api-key', () => ({
-      kind: 'grant',
-      payload: { token: 'tk' },
-    }))
+    await creds.modifyRecord('dsh-ucap-kb/api-key', () => ({ kind: 'api-key', key: 'tk' }))
 
     const names = tools.map((t) => t.name)
     check('新增工具已注册', ['ucap_kb_create_knowledge_base', 'ucap_kb_delete_knowledge_base', 'ucap_kb_create_folder']

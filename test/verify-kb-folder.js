@@ -152,7 +152,7 @@ async function partB() {
   try {
     const { ctx, routes, creds } = makeCtx()
     require('../lib/index.js').apply(ctx, { baseUrl })
-    await creds.modifyRecord('dsh-ucap-kb/api-key', () => ({ kind: 'grant', payload: { token: 'tk' } }))
+    await creds.modifyRecord('dsh-ucap-kb/api-key', () => ({ kind: 'api-key', key: 'tk' }))
 
     const addKb = await callRoute(routes, 'POST', '/api/ucap-kb/kb-add', { name: '来自路由', description: '' })
     check('kb-add 返回成功', addKb.body.ok === true && addKb.body.knowledgeBase.id === 'new-kb',
@@ -178,7 +178,7 @@ async function partB2() {
   try {
     const { ctx, routes, creds } = makeCtx()
     require('../lib/index.js').apply(ctx, { baseUrl })
-    await creds.modifyRecord('dsh-ucap-kb/api-key', () => ({ kind: 'grant', payload: { token: 'tk' } }))
+    await creds.modifyRecord('dsh-ucap-kb/api-key', () => ({ kind: 'api-key', key: 'tk' }))
 
     const edit = await callRoute(routes, 'POST', '/api/ucap-kb/kb-edit', { id: 'kb1', name: '改个名', description: '说明' })
     check('kb-edit 返回成功', edit.body.ok === true, JSON.stringify(edit.body).slice(0, 120))
@@ -216,7 +216,7 @@ async function partC() {
 
     const { ctx, routes, creds } = makeCtx()
     require('../lib/index.js').apply(ctx, { baseUrl })
-    await creds.modifyRecord('dsh-ucap-kb/api-key', () => ({ kind: 'grant', payload: { token: 'tk' } }))
+    await creds.modifyRecord('dsh-ucap-kb/api-key', () => ({ kind: 'api-key', key: 'tk' }))
     const r = await callRoute(routes, 'POST', '/api/ucap-kb/kb-add', { name: '新库' })
     check('路由返回失败 message', r.body.ok === false && r.body.message === '知识库名称已存在',
       JSON.stringify(r.body).slice(0, 120))
@@ -229,7 +229,7 @@ async function partD() {
   try {
     const { ctx, tools, creds } = makeCtx()
     require('../lib/index.js').apply(ctx, { baseUrl })
-    await creds.modifyRecord('dsh-ucap-kb/api-key', () => ({ kind: 'grant', payload: { token: 'tk' } }))
+    await creds.modifyRecord('dsh-ucap-kb/api-key', () => ({ kind: 'api-key', key: 'tk' }))
 
     const createKb = tools.find((t) => t.name === 'ucap_kb_create_knowledge_base')
     const created = JSON.parse((await createKb.execute({ name: '工具新建' })).text)

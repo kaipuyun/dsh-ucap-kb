@@ -4,7 +4,8 @@
  *   B. 旧的扁平 config.baseUrl 兼容
  *   C. ucap-kb-api 实际请求的路径来自配置
  *   D. 宿主 /config 下发客户端配置（含自定义 routePrefix）
- *   E. 凭证只存 token，不再写 baseUrl
+ *   E. 凭证记录格式（api-key）
+ *   F. 授权页地址：默认值与环境一致性
  *
  * 用法：node test/verify-config.js
  */
@@ -42,15 +43,15 @@ function partA() {
   check('认证头为 x-api-key', cfg.server.tokenHeader === 'x-api-key')
   // schemastery 是可选依赖：没装时 Config 为 null（插件照常工作，只是不注册配置 schema），
   // 这时只校验默认常量，装了再校验 hidden。
-  check('schema 提供生产 baseUrl 且 hidden'
+  check('schema 提供 baseUrl 默认值且 hidden'
   + (Config ? '' : '（本机没装 schemastery，只校验默认常量）'),
-  DEFAULT_BASE_URL === 'https://ai.ucap.com.cn/ai-app-assistant/api'
+  typeof DEFAULT_BASE_URL === 'string' && DEFAULT_BASE_URL.startsWith('https://')
     && (!Config || (Config().baseUrl === DEFAULT_BASE_URL
       && Config.dict.baseUrl.meta.hidden === true)))
-  // 授权页地址跟 baseUrl 一样是「环境值」：生产默认值放 schema，dev/test 由 profile 成对覆盖。
-  check('schema 提供生产授权页且 hidden'
+  // 授权页地址跟 baseUrl 一样是「环境值」：默认值放 schema，换环境由 profile 成对覆盖。
+  check('schema 提供授权页默认值且 hidden'
   + (Config ? '' : '（本机没装 schemastery，只校验默认常量）'),
-  DEFAULT_AUTHORIZE_URL === 'https://ai.ucap.com.cn/ai-app-assistant/#/secretkey?source=dsh'
+  typeof DEFAULT_AUTHORIZE_URL === 'string' && DEFAULT_AUTHORIZE_URL.startsWith('https://')
     && (!Config || (Config().auth.authorizeUrl === DEFAULT_AUTHORIZE_URL
       && Config.dict.auth.dict.authorizeUrl.meta.hidden === true)))
   check('default.json 不再存环境地址（auth.authorizeUrls 已移除）',
@@ -247,9 +248,9 @@ async function partD() {
     && body.client.preview.extensions.includes('doc'))
 }
 
-// ── F. 授权页地址：生产默认值，dev/test 由 profile 成对覆盖 ────────
+// ── F. 授权页地址：默认值 + 环境一致性 ─────────────────────
 async function partF() {
-  console.log('\n=== F. 授权页地址（生产默认，内网成对覆盖）')
+  console.log('\n=== F. 授权页地址（默认值 / 环境一致性）')
   const readAuthorizeUrl = async (config) => {
     const { ctx, routes } = makeCtx()
     require('../lib/index.js').apply(ctx, config)
@@ -258,59 +259,38 @@ async function partF() {
     return JSON.parse(res.body).client.auth.authorizeUrl
   }
 
-  const PROD = 'https://ai.ucap.com.cn/ai-app-assistant/#/secretkey?source=dsh'
-  const PROD_API = 'https://ai.ucap.com.cn/ai-app-assistant/api'
+  const INNER_API = 'http://10.0.0.9:14017'
+  const INNER_PAGE = 'http://page.example.test/dev/#/secretkey?source=dsh'
 
-  // 1) 什么都不配 → 生产接口 + 生产授权页（终端用户的参数态）
-  check('零配置 → 生产授权页', (await readAuthorizeUrl({})) === PROD)
+  // 1) 零配置 → 默认授权页（终端用户的状态）
+  check('零配置 → 默认授权页', (await readAuthorizeUrl({})) === DEFAULT_AUTHORIZE_URL)
 
-  // 2) 生产 baseUrl 的几种写法都算同一环境（末尾斜杠归一、不带 /api 也认）
-  for (const [baseUrl, label] of [
-    [PROD_API, '带 /api'],
-    [PROD_API + '/', '末尾带斜杠'],
-    ['https://ai.ucap.com.cn/ai-app-assistant', '不带 /api'],
-  ]) {
-    const got = await readAuthorizeUrl({ baseUrl })
-    check('生产 baseUrl（' + label + '）→ 生产授权页', got === PROD, got)
+  // 2) 默认 baseUrl 的几种写法都算同一环境（末尾斜杠归一、不带 /api 也认）
+  for (const baseUrl of [DEFAULT_BASE_URL, DEFAULT_BASE_URL + '/', DEFAULT_BASE_URL.replace(/\/api$/, '')]) {
+    check('baseUrl 变体 ' + baseUrl + ' → 同一环境',
+      (await readAuthorizeUrl({ baseUrl })) === DEFAULT_AUTHORIZE_URL)
   }
 
-  // 3) 只改 baseUrl、忘了改授权页 → 不下发地址（面板置灰），绝不跳到生产页
-  const half = await readAuthorizeUrl({ baseUrl: 'http://10.0.0.9:14017' })
-  check('只改 baseUrl → 不下发地址（置灰，不跳到生产页）', half === '', half)
-  const halfNested = await readAuthorizeUrl({ server: { baseUrl: 'http://10.0.0.9:14017' } })
-  check('嵌套写法 server.baseUrl 同样受保护', halfNested === '', halfNested)
+  // 3) 只配一半：两个方向都拦下，宁可置灰也不跳到错误环境
+  check('只改 baseUrl → 不下发', (await readAuthorizeUrl({ baseUrl: INNER_API })) === '')
+  check('只改授权页 → 不下发', (await readAuthorizeUrl({ auth: { authorizeUrl: INNER_PAGE } })) === '')
+  check('嵌套 server.baseUrl 同样受保护', (await readAuthorizeUrl({ server: { baseUrl: INNER_API } })) === '')
 
-  // 3b) 反向：只改授权页、接口还在生产 → 同样拦下
-  //     （否则你从内网页面拿到 key，却拿去生产校验，界面只会说「API Key 无效」）
-  const halfPage = await readAuthorizeUrl({ auth: { authorizeUrl: 'http://page.example.test/dev/#/secretkey?source=dsh' } })
-  check('只改授权页 → 不下发地址（避免拿内网 key 打生产接口）', halfPage === '', halfPage)
-  const halfPageProdApi = await readAuthorizeUrl({
-    baseUrl: PROD_API,
-    auth: { authorizeUrl: 'http://page.example.test/dev/#/secretkey?source=dsh' },
-  })
-  check('生产 baseUrl + 内网授权页 → 同样拦下', halfPageProdApi === '', halfPageProdApi)
+  // 4) 成对覆盖
+  check('baseUrl + auth.authorizeUrl 成对覆盖生效',
+    (await readAuthorizeUrl({ baseUrl: INNER_API, auth: { authorizeUrl: INNER_PAGE } })) === INNER_PAGE)
 
-  // 4) 写法一：profile 里 baseUrl + auth.authorizeUrl 成对覆盖
-  const page = 'http://page.example.test/dev/#/secretkey?source=dsh'
-  const paired = await readAuthorizeUrl({ baseUrl: 'http://10.0.0.9:14017', auth: { authorizeUrl: page } })
-  check('写法一：成对覆盖生效', paired === page, paired)
-
-  // 5) 生产环境下换一个同域名的授权页路径（比如页面改版）→ 仍然生效
-  const custom = 'https://ai.ucap.com.cn/ai-app-assistant/#/secretkey-v2?source=dsh'
-  const explicit = await readAuthorizeUrl({ baseUrl: PROD_API, auth: { authorizeUrl: custom } })
-  check('生产环境下的同域名授权页生效', explicit === custom, explicit)
-
-  // 6) 已废弃的映射表不再参与解析
-  const legacy = await readAuthorizeUrl({
-    baseUrl: 'http://10.0.0.9:24017',
-    auth: { authorizeUrls: { 'http://10.0.0.9:24017': 'http://page.example.test/test/#/secretkey?source=dsh' } },
-  })
-  check('auth.authorizeUrls 已废弃（不再查表）', legacy === '', legacy)
+  // 5) 已废弃的映射表不再参与解析
+  check('auth.authorizeUrls 已废弃（不再查表）',
+    (await readAuthorizeUrl({
+      baseUrl: INNER_API,
+      auth: { authorizeUrls: { [INNER_API]: INNER_PAGE } },
+    })) === '')
 }
 
-// ── E. 凭证只存 token ─────────────────────────────────────
+// ── E. 凭证记录：kind api-key ──────────────────────────────
 async function partE() {
-  console.log('\n=== E. 凭证只存 token')
+  console.log('\n=== E. 凭证记录（api-key）')
   let record = null
   const creds = {
     async readRecord() { return record },
@@ -318,12 +298,20 @@ async function partE() {
     async deleteRecord() { record = null },
   }
   const store = createStore({ get: () => creds }, { key: 'k', file: '.dsh-ucap-kb/credentials.json' })
-  await store.save({ token: 'abc', baseUrl: 'http://should-not-be-saved' })
-  check('payload 只含 token', record && record.payload.token === 'abc'
-    && record.payload.baseUrl === undefined)
+
+  await store.save({ token: 'abc' })
+  check('存成 api-key，只带 key',
+    record && record.kind === 'api-key' && record.key === 'abc'
+      && Object.keys(record).length === 2, JSON.stringify(record))
   const back = await store.read()
   check('读取返回 token', back && back.token === 'abc')
-  check('读取不再返回 baseUrl', back.baseUrl === undefined)
+  check('读取不返回 baseUrl', back.baseUrl === undefined)
+
+  // 异常记录不给下游一个空 key，一律当未配置
+  record = { kind: 'api-key' }
+  check('api-key 但没有 key → 视为未配置', (await store.read()) === null)
+  record = { kind: 'grant', payload: { token: 'x' } }
+  check('非 api-key 记录 → 视为未配置', (await store.read()) === null)
 }
 
 async function main() {

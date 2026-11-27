@@ -144,7 +144,7 @@ async function forbiddenVsAuth() {
     const creds = makeCreds()
     const { ctx, routes } = makeCtx(creds)
     require('../lib/index.js').apply(ctx, { baseUrl: 'http://127.0.0.1:' + s403.address().port })
-    await creds.modifyRecord('dsh-ucap-kb/api-key', () => ({ kind: 'grant', payload: { token: 'tk' } }))
+    await creds.modifyRecord('dsh-ucap-kb/api-key', () => ({ kind: 'api-key', key: 'tk' }))
     const r = await callRoute(routes, 'POST', '/api/ucap-kb/upload?kbId=kb1', Buffer.from('hello'), {
       'x-file-name': 'a.md', 'content-length': '5', 'content-type': 'text/markdown',
     })
@@ -160,7 +160,7 @@ async function forbiddenVsAuth() {
     const creds = makeCreds()
     const { ctx, routes } = makeCtx(creds)
     require('../lib/index.js').apply(ctx, { baseUrl: 'http://127.0.0.1:' + s401.address().port })
-    await creds.modifyRecord('dsh-ucap-kb/api-key', () => ({ kind: 'grant', payload: { token: 'tk' } }))
+    await creds.modifyRecord('dsh-ucap-kb/api-key', () => ({ kind: 'api-key', key: 'tk' }))
     const r = await callRoute(routes, 'POST', '/api/ucap-kb/upload?kbId=kb1', Buffer.from('hello'), {
       'x-file-name': 'a.md', 'content-length': '5', 'content-type': 'text/markdown',
     })

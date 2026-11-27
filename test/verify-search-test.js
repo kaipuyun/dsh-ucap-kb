@@ -126,7 +126,7 @@ async function main() {
   try {
     const { ctx, tools, routes, creds } = makeCtx()
     require('../lib/index.js').apply(ctx, { baseUrl })
-    await creds.modifyRecord('dsh-ucap-kb/api-key', () => ({ kind: 'grant', payload: { token: 'tk' } }))
+    await creds.modifyRecord('dsh-ucap-kb/api-key', () => ({ kind: 'api-key', key: 'tk' }))
 
     console.log('\n=== A. 选了库：逐库检索 + 标来源')
     calls.length = 0
