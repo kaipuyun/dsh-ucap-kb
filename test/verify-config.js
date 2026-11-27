@@ -16,7 +16,7 @@ const http = require('http')
 const { EventEmitter } = require('events')
 
 // schema 需要从 DSH profile 的 node_modules 解析 schemastery，必须在隔离 HOME 之前加载
-const { Config, DEFAULT_BASE_URL } = require('../lib/schema')
+const { Config, DEFAULT_BASE_URL, DEFAULT_AUTHORIZE_URL } = require('../lib/schema')
 
 // 隔离凭证文件，避免命中本机真实的 ~/.dsh-ucap-kb/credentials.json
 const TMP_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-ucap-kb-config-'))
@@ -42,15 +42,19 @@ function partA() {
   check('认证头为 x-api-key', cfg.server.tokenHeader === 'x-api-key')
   // schemastery 是可选依赖：没装时 Config 为 null（插件照常工作，只是不注册配置 schema），
   // 这时只校验默认常量，装了再校验 hidden。
-  check('schema 提供开发环境 baseUrl 且 hidden'
+  check('schema 提供生产 baseUrl 且 hidden'
   + (Config ? '' : '（本机没装 schemastery，只校验默认常量）'),
-  DEFAULT_BASE_URL === 'http://192.168.1.95:14017'
+  DEFAULT_BASE_URL === 'https://ai.ucap.com.cn/ai-app-assistant/api'
     && (!Config || (Config().baseUrl === DEFAULT_BASE_URL
       && Config.dict.baseUrl.meta.hidden === true)))
-  // 授权页前缀每个环境都不一样（dev/test/master），所以默认留空、由部署方在 profile 里配；
-  // 留空时面板会把跳转卡片置灰并提示「未配置授权地址」，不会静默失效。
-  check('授权跳转地址默认为空（不写死环境前缀）',
-    typeof cfg.auth.authorizeUrl === 'string' && cfg.auth.authorizeUrl === '')
+  // 授权页地址跟 baseUrl 一样是「环境值」：生产默认值放 schema，dev/test 由 profile 成对覆盖。
+  check('schema 提供生产授权页且 hidden'
+  + (Config ? '' : '（本机没装 schemastery，只校验默认常量）'),
+  DEFAULT_AUTHORIZE_URL === 'https://ai.ucap.com.cn/ai-app-assistant/#/secretkey?source=dsh'
+    && (!Config || (Config().auth.authorizeUrl === DEFAULT_AUTHORIZE_URL
+      && Config.dict.auth.dict.authorizeUrl.meta.hidden === true)))
+  check('default.json 不再存环境地址（auth.authorizeUrls 已移除）',
+    DEFAULTS.auth === undefined && loadConfig().auth === undefined)
   check('授权跳转地址可被 profile 覆盖',
     loadConfig({ auth: { authorizeUrl: 'https://example.test/prefix/#/secretkey?source=dsh' } })
       .auth.authorizeUrl === 'https://example.test/prefix/#/secretkey?source=dsh')
@@ -243,9 +247,9 @@ async function partD() {
     && body.client.preview.extensions.includes('doc'))
 }
 
-// ── F. 授权地址按 baseUrl 自动匹配（部署方不用手配） ────────
+// ── F. 授权页地址：生产默认值，dev/test 由 profile 成对覆盖 ────────
 async function partF() {
-  console.log('\n=== F. 授权地址按 baseUrl 自动匹配')
+  console.log('\n=== F. 授权页地址（生产默认，内网成对覆盖）')
   const readAuthorizeUrl = async (config) => {
     const { ctx, routes } = makeCtx()
     require('../lib/index.js').apply(ctx, config)
@@ -254,26 +258,54 @@ async function partF() {
     return JSON.parse(res.body).client.auth.authorizeUrl
   }
 
-  const cases = [
-    ['http://192.168.1.95:14017', 'http://192.168.1.95/ai-kaiwu-assistant-dev/#/secretkey?source=dsh'],
-    ['http://192.168.1.95:14017/', 'http://192.168.1.95/ai-kaiwu-assistant-dev/#/secretkey?source=dsh'],
-    ['http://192.168.1.95:24017', 'http://192.168.1.95/ai-kaiwu-assistant-test/#/secretkey?source=dsh'],
-    ['https://ai.ucap.com.cn/ai-app-assistant/api', 'https://ai.ucap.com.cn/ai-app-assistant/#/secretkey?source=dsh'],
-    ['https://ai.ucap.com.cn/ai-app-assistant', 'https://ai.ucap.com.cn/ai-app-assistant/#/secretkey?source=dsh'],
-  ]
-  for (const [baseUrl, want] of cases) {
-    const got = await readAuthorizeUrl({ server: { baseUrl } })
-    check('baseUrl=' + baseUrl + ' → ' + want.split('/#')[0], got === want, got)
+  const PROD = 'https://ai.ucap.com.cn/ai-app-assistant/#/secretkey?source=dsh'
+  const PROD_API = 'https://ai.ucap.com.cn/ai-app-assistant/api'
+
+  // 1) 什么都不配 → 生产接口 + 生产授权页（终端用户的参数态）
+  check('零配置 → 生产授权页', (await readAuthorizeUrl({})) === PROD)
+
+  // 2) 生产 baseUrl 的几种写法都算同一环境（末尾斜杠归一、不带 /api 也认）
+  for (const [baseUrl, label] of [
+    [PROD_API, '带 /api'],
+    [PROD_API + '/', '末尾带斜杠'],
+    ['https://ai.ucap.com.cn/ai-app-assistant', '不带 /api'],
+  ]) {
+    const got = await readAuthorizeUrl({ baseUrl })
+    check('生产 baseUrl（' + label + '）→ 生产授权页', got === PROD, got)
   }
 
-  const unknown = await readAuthorizeUrl({ server: { baseUrl: 'http://10.0.0.9:9999' } })
-  check('没匹配到的环境不下发地址（面板会提示未配置）', unknown === '', unknown)
+  // 3) 只改 baseUrl、忘了改授权页 → 不下发地址（面板置灰），绝不跳到生产页
+  const half = await readAuthorizeUrl({ baseUrl: 'http://10.0.0.9:14017' })
+  check('只改 baseUrl → 不下发地址（置灰，不跳到生产页）', half === '', half)
+  const halfNested = await readAuthorizeUrl({ server: { baseUrl: 'http://10.0.0.9:14017' } })
+  check('嵌套写法 server.baseUrl 同样受保护', halfNested === '', halfNested)
 
-  const explicit = await readAuthorizeUrl({
-    server: { baseUrl: 'http://192.168.1.95:14017' },
-    auth: { authorizeUrl: 'https://example.test/override/#/secretkey?source=dsh' },
+  // 3b) 反向：只改授权页、接口还在生产 → 同样拦下
+  //     （否则你从内网页面拿到 key，却拿去生产校验，界面只会说「API Key 无效」）
+  const halfPage = await readAuthorizeUrl({ auth: { authorizeUrl: 'http://page.example.test/dev/#/secretkey?source=dsh' } })
+  check('只改授权页 → 不下发地址（避免拿内网 key 打生产接口）', halfPage === '', halfPage)
+  const halfPageProdApi = await readAuthorizeUrl({
+    baseUrl: PROD_API,
+    auth: { authorizeUrl: 'http://page.example.test/dev/#/secretkey?source=dsh' },
   })
-  check('显式 authorizeUrl 优先于自动匹配', explicit === 'https://example.test/override/#/secretkey?source=dsh', explicit)
+  check('生产 baseUrl + 内网授权页 → 同样拦下', halfPageProdApi === '', halfPageProdApi)
+
+  // 4) 写法一：profile 里 baseUrl + auth.authorizeUrl 成对覆盖
+  const page = 'http://page.example.test/dev/#/secretkey?source=dsh'
+  const paired = await readAuthorizeUrl({ baseUrl: 'http://10.0.0.9:14017', auth: { authorizeUrl: page } })
+  check('写法一：成对覆盖生效', paired === page, paired)
+
+  // 5) 生产环境下换一个同域名的授权页路径（比如页面改版）→ 仍然生效
+  const custom = 'https://ai.ucap.com.cn/ai-app-assistant/#/secretkey-v2?source=dsh'
+  const explicit = await readAuthorizeUrl({ baseUrl: PROD_API, auth: { authorizeUrl: custom } })
+  check('生产环境下的同域名授权页生效', explicit === custom, explicit)
+
+  // 6) 已废弃的映射表不再参与解析
+  const legacy = await readAuthorizeUrl({
+    baseUrl: 'http://10.0.0.9:24017',
+    auth: { authorizeUrls: { 'http://10.0.0.9:24017': 'http://page.example.test/test/#/secretkey?source=dsh' } },
+  })
+  check('auth.authorizeUrls 已废弃（不再查表）', legacy === '', legacy)
 }
 
 // ── E. 凭证只存 token ─────────────────────────────────────

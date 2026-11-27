@@ -18,8 +18,9 @@
 | 主界面 | 头部（图标 + 标题 + 「解除绑定」+「已绑定」徽标）+ 两个 tab | kb1 |
 
 - 点「获取授权」会**直接新开**开悟助手的「API 密钥」页，同时面板切到粘贴页；粘贴页里那张卡片也可以再点一次。
-- 因为各环境的页面前缀不同，**授权地址不写死在代码里**：`config/default.json → auth.authorizeUrl` 默认为空，
-  由部署方在 profile 里给（见下）。留空时卡片会置灰并提示「未配置授权地址，请联系管理员」，不会点了没反应。
+- 因为各环境的页面前缀不同，**授权地址按环境整包切换**：`lib/schema.js` 里给生产默认值，
+  内网联调时由部署方在 profile 里成对覆盖 `baseUrl` + `auth.authorizeUrl`（见下）。
+  只配一半时卡片会置灰并提示「未配置授权地址，请联系管理员」，不会点了没反应。
 - 「验证并完成绑定」会先拿这把 Key 打一次 `GET /api/v1/kb/list?pageSize=1`：验证不通过就不落盘，所以不会存进一把错 Key。
 - 绑定成功后**只在这一次**展示「授权完成」页，点「完成」进主界面；之后再打开面板直接进主界面。
 - 「解除绑定」要二次确认，确认后清凭证并回到「尚未绑定」。
@@ -30,21 +31,25 @@
 
 密钥存在 DSH 的凭证服务里（键来自 `host.credentials.key`，默认 `dsh-ucap-kb/api-key`），不写进配置文件、界面或 schema；凭证服务不可用时退回 `~/.dsh-ucap-kb/credentials.json`（权限 600）。界面上只显示脱敏值：**前 6 位 + `****` + 后 4 位**。
 
-### 环境地址（不用手配）
+### 环境地址
 
-授权页地址跟着 `baseUrl` 自动走，**部署方不需要单独配**：
+包里只带**生产**这一套值，都在 `lib/schema.js` 且对配置界面隐藏：
 
-| `baseUrl`（接口基址） | 自动使用的 `auth.authorizeUrls[...]` |
+| 配置项 | 含义 | 生产默认值 |
+|---|---|---|
+| `baseUrl` | 接口基址（所有请求的前缀） | `https://ai.ucap.com.cn/ai-app-assistant/api` |
+| `auth.authorizeUrl` | 去开悟助手申请 API Key 的页面 | `https://ai.ucap.com.cn/ai-app-assistant/#/secretkey?source=dsh` |
+
+终端用户零配置，开箱即连生产。
+
+内网 dev / test 的地址**不随包发布**，需要时向维护者索取，在自己的 profile 里**成对**覆盖（见「配置」章节）。两项必须一起给：接口地址和页面地址不保证同源同前缀（内网接口不经过 nginx，端口和路径都对不上），推导不出来。
+
+只配一半时，宿主判定为「接口和授权页不在同一个环境」：**不下发**授权页地址，面板把按钮置灰并提示「未配置授权地址」，启动日志里还会打出这两项的实际值。两个方向都会拦：
+
+| 配错的方式 | 不拦的后果 |
 |---|---|
-| `http://192.168.1.95:14017`（dev） | `http://192.168.1.95/ai-kaiwu-assistant-dev/#/secretkey?source=dsh` |
-| `http://192.168.1.95:24017`（test） | `http://192.168.1.95/ai-kaiwu-assistant-test/#/secretkey?source=dsh` |
-| `https://ai.ucap.com.cn/ai-app-assistant/api`（生产） | `https://ai.ucap.com.cn/ai-app-assistant/#/secretkey?source=dsh` |
-
-`config/default.json → auth.authorizeUrls` 是一张「接口基址 → 授权页地址」的表；宿主按当前 `baseUrl`（末尾斜杠会归一，`/api` 结尾的会自动再试一次不带 `/api` 的写法）查表下发。
-
-- 换环境只改 `baseUrl`，授权地址自动跟上；
-- 真的遇到表里没有的地址，才需要显式配一条 `auth.authorizeUrl`（优先级最高）；
-- 两者都没有时面板会提示「未配置授权地址，请联系管理员」，不会点了没反应。
+| 只改 `baseUrl`（授权页还是生产） | 在 dev 里点「获取授权」，打开的却是生产页面 |
+| 只改授权页（接口还在生产） | 从内网页面拿到 key，却拿去做生产校验，界面只说「API Key 无效」，完全误导 |
 
 ## 能力
 
@@ -264,19 +269,29 @@ node build/build-viewer.mjs
 
 | 层 | 位置 | 归属 | 升级插件 |
 |---|---|---|---|
-| baseUrl 默认值 | `lib/schema.js`（配置界面隐藏） | 插件包 | 会被还原 |
-| 其余默认值 | `config/default.json` | 插件包 | 会被还原 |
+| 环境值默认值：`baseUrl` + `auth.authorizeUrl`（生产，配置界面隐藏） | `lib/schema.js` | 插件包 | 会被还原 |
+| 其余默认值（接口路径、超时、分页…） | `config/default.json` | 插件包 | 会被还原 |
 | 用户覆盖 | `profiles/web/cordis.patch.yml` 按 `id: dsh-ucap-kb` 写的 `config` | 用户 | 保留 |
 
-用户在 profile patch 里**只写差异字段**即可，未写的字段由默认值兜底：
+`config/default.json` 里**不存任何环境地址**——它只放接口路径这类与部署无关的数据。
+
+**本地联调 dev / test** 时不改代码，在自己的 profile 里把两项**成对**覆盖：
 
 ```yaml
 - id: dsh-ucap-kb
   config:
-    baseUrl: https://ai.ucap.com.cn/ai-app-assistant/api
+    baseUrl: http://<接口主机>:<端口>
+    auth:
+      authorizeUrl: http://<页面主机>/<页面路径>/#/secretkey?source=dsh
 ```
 
-改超时或分页：
+- `authorizeUrl` 在 **`auth` 下面**，不是和 `baseUrl` 平级。写错层级不会报错，只会被忽略（表现为按钮置灰）；
+- 接口地址和页面地址不同源，推导不出来，两项都得给；内网地址向维护者索取，不进这个包；
+- **只配一半时按钮会置灰**：接口在生产、授权页在内网（或反过来）都算配错。这是故意的——否则你从内网页面拿到 key，粘贴后却去打生产接口，界面只会说「API Key 无效」，很难想到是地址不对。
+
+切环境时把这两行整体换掉即可。`auth.authorizeUrls`（映射表）已废弃：老 profile 里还留着的话，插件启动时会打一条 warn，说明它被忽略。
+
+用户在 profile patch 里**只写差异字段**即可，未写的字段由默认值兜底。比如只调超时和分页：
 
 ```yaml
 - id: dsh-ucap-kb
@@ -292,7 +307,7 @@ node build/build-viewer.mjs
 
 | 分组 | 内容 |
 |---|---|
-| `auth` | `authorizeUrl`（去开悟助手申请 API Key 的跳转地址）、`authorizeUrlProd`（生产地址备用） |
+| `auth` | `authorizeUrl`（去开悟助手申请 API Key 的页面地址，默认生产；dev / test 在 profile 里和 `baseUrl` 成对覆盖） |
 | `server` | `tokenHeader`（固定 `x-api-key`） |
 | `knowledgeBase` / `doc` | 各上游接口 `url`（含 `download`）、分页、缓存、上传目录与白名单/限额、超时 |
 | `preview` | `enabled`、`viewerVersion` |
