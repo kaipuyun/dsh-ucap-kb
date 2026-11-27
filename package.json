@@ -1,6 +1,6 @@
 {
   "name": "dsh-ucap-kb",
-  "version": "0.0.1",
+  "version": "1.0.0",
   "description": "开悟知识库接入 DeepSeek Harness：在开悟 AI 助手申请 API Key 完成授权，侧边栏浏览知识库、上传/查看/删除文件、用语义搜索测试检验检索召回",
   "main": "lib/index.js",
   "icon": "icon.svg",
