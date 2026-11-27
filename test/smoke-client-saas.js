@@ -66,7 +66,7 @@ let tokenValid = null
 let oldHostConfig = false
 // 模拟配置里没写 auth.authorizeUrl（比如 /config 拉失败或漏配）
 let missingAuthorizeUrl = false
-// 让 /search-test 回上游那种 500「未找到对应智能体」
+// 让 /search 回上游那种 500「未找到对应智能体」
 let testFails = false
 
 const KB_LIST = {
@@ -123,7 +123,6 @@ global.fetch = async (url, init) => {
           folderAdd: '/api/ucap-kb/folder-add',
           upload: '/api/ucap-kb/upload',
           search: '/api/ucap-kb/search',
-          searchTest: '/api/ucap-kb/search-test',
           test: '/api/ucap-kb/test',
         },
         auth: missingAuthorizeUrl
@@ -173,7 +172,7 @@ global.fetch = async (url, init) => {
   if (u.startsWith('/api/ucap-kb/kb-delete')) return json({ ok: true, deletedId: JSON.parse(body || '{}').id })
   if (u.startsWith('/api/ucap-kb/docs')) return json(DOC_LIST)
   if (u.startsWith('/api/ucap-kb/progress')) return json({ ok: true, items: [] })
-  if (u.startsWith('/api/ucap-kb/search-test')) {
+  if (u.startsWith('/api/ucap-kb/search')) {
     const parsed = JSON.parse(body || '{}')
     if (testFails) return json({ ok: false, error: 'api', message: '未找到对应智能体', failedKnowledgeBases: [{ id: 'kb1', name: '产品文档库', message: '未找到对应智能体' }] })
     const kbIds = parsed.kbIds || []
@@ -406,7 +405,7 @@ async function main() {
   assert(!!q1, '有测试输入框')
   await act(async () => { setInput(q1, '补贴标准是怎么规定的？') })
   await click(btn('测试'))
-  const call1 = calls.filter((c) => c.url.startsWith('/api/ucap-kb/search-test')).pop()
+  const call1 = calls.filter((c) => c.url.startsWith('/api/ucap-kb/search')).pop()
   assert(!!call1 && !('kbIds' in JSON.parse(call1.body)), '不选库时不传 kbIds（由后端按全部知识库测试）')
   assert(text().includes('命中 1 条片段'), '展示命中条数')
   assert(text().includes('产品定位：面向政企客户的知识库与智能问答平台。'), '展示片段正文')
@@ -427,7 +426,7 @@ async function main() {
 
   await act(async () => { setInput(rootEl().querySelector('input[placeholder^="输入要测试的问题"]'), '差旅报销标准') })
   await click(btn('测试'))
-  const call2 = calls.filter((c) => c.url.startsWith('/api/ucap-kb/search-test')).pop()
+  const call2 = calls.filter((c) => c.url.startsWith('/api/ucap-kb/search')).pop()
   const sentIds = JSON.parse(call2.body).kbIds
   assert(sentIds.length === 2 && sentIds.includes('kb1') && sentIds.includes('kb3'), '选库后带上两个 kbId — ' + JSON.stringify(sentIds))
   // 来源做成两个标签：「来源知识库：x」+「来源文件：y」，都挂在 title 上
@@ -465,7 +464,7 @@ async function main() {
   assert(storedAfterRebind.length === 0, '本地存的选库范围也清了', JSON.stringify(storedAfterRebind))
   await act(async () => { setInput(rootEl().querySelector('input[placeholder^="输入要测试的问题"]'), '补贴标准') })
   await click(btn('测试'))
-  const rebindCall = calls.filter((c) => c.url.startsWith('/api/ucap-kb/search-test')).pop()
+  const rebindCall = calls.filter((c) => c.url.startsWith('/api/ucap-kb/search')).pop()
   assert(!('kbIds' in JSON.parse(rebindCall.body)), '重绑后的测试不带旧 kbIds')
 
   console.log('\n=== G3. 服务端已没有的库，从选库范围里剔除')

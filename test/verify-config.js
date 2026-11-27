@@ -59,7 +59,8 @@ function partA() {
   check('授权跳转地址可被 profile 覆盖',
     loadConfig({ auth: { authorizeUrl: 'https://example.test/prefix/#/secretkey?source=dsh' } })
       .auth.authorizeUrl === 'https://example.test/prefix/#/secretkey?source=dsh')
-  check('语义搜索测试路由已注册', cfg.host.routes.searchTest === '/search-test')
+  check('语义检索路由唯一（/search，不再有 search-test）',
+    cfg.host.routes.search === '/search' && cfg.host.routes.searchTest === undefined)
   check('12 个上游路径齐全',
     ['kbList', 'kbQueryById', 'kbAdd', 'kbDelete', 'docList', 'docStatus', 'docDelete',
       'docDownload', 'docFolderAdd', 'docAddBatch', 'uploadCorpus', 'chatForSearch']
@@ -88,12 +89,17 @@ function partA() {
     && cfg.search.param.moduleType === '3'
     && cfg.search.param.maxDocCharSize === undefined)
   check('结果裁剪在 search.result', cfg.search.result.toolLimit === 10
-    && cfg.search.result.routeLimit === 200)
+    && cfg.search.result.snippetLimit === 600
+    && cfg.search.result.panelSnippetLimit === 800)
+  check('工具取数上限 20（与上游召回数量对齐）',
+    cfg.search.result.toolLimitMax === 20, String(cfg.search.result.toolLimitMax))
 
   const partial = loadConfig({ search: { result: { toolLimit: 3 } } })
   check('部分覆盖生效', partial.search.result.toolLimit === 3)
-  check('未覆盖字段保留默认值', partial.search.result.routeLimit === 200
+  check('未覆盖字段保留默认值', partial.search.result.panelSnippetLimit === 800
     && partial.search.param.promptCode === 'pmt_point_000003')
+  check('部分覆盖时上限也跟着保留', partial.search.result.toolLimitMax === 20,
+    String(partial.search.result.toolLimitMax))
   check('返回配置被冻结', Object.isFrozen(partial) && Object.isFrozen(partial.search))
   check('默认值对象未被修改', DEFAULTS.search.result.toolLimit === 10)
 }

@@ -3,9 +3,22 @@
  * 首屏只走「加载中」分支（effect 在 SSR 里不跑），主要用来抓 render 期的崩溃。
  */
 
-const webNM = 'D:/appcode/deepseek-harness/apps/web/node_modules'
-const React = require(webNM + '/react')
-const ReactDOMServer = require(webNM + '/react-dom/server')
+const path = require('path')
+
+// React 不随插件发布：优先 DSH_DEPS_DIR，其次仓库自己的 node_modules（与 smoke-client-saas 一致）
+function resolveDep(name) {
+  const candidates = [
+    process.env.DSH_DEPS_DIR,
+    path.join(__dirname, '..', 'node_modules'),
+  ].filter(Boolean)
+  for (const dir of candidates) {
+    try { return require.resolve(name, { paths: [dir] }) } catch { /* 换下一个目录 */ }
+  }
+  throw new Error('找不到依赖 ' + name + '，可用 DSH_DEPS_DIR 指向一个装了它的 node_modules')
+}
+
+const React = require(resolveDep('react'))
+const ReactDOMServer = require(resolveDep('react-dom/server'))
 
 let captured = null
 global.window = { __ModuleLoader__: { load: (def) => { captured = def } } }

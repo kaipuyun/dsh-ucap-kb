@@ -105,9 +105,9 @@
     "timeoutMs": 90000,
     "result": {
       "toolLimit": 10,
-      "routeLimit": 200,
+      "toolLimitMax": 20,
       "snippetLimit": 600,
-      "routeSnippetLimit": 800
+      "panelSnippetLimit": 800
     }
   },
   "http": {
@@ -134,7 +134,6 @@
       "folderAdd": "/folder-add",
       "upload": "/upload",
       "search": "/search",
-      "searchTest": "/search-test",
       "test": "/test",
       "kbEdit": "/kb-edit",
       "docMove": "/doc-move",
