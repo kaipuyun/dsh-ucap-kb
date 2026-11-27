@@ -340,7 +340,7 @@ async function main() {
   const iframe = rootEl().querySelector('iframe')
   assert(!!iframe, '点预览出现 iframe')
   assert(iframe && iframe.getAttribute('src').includes('/api/ucap-kb/preview?'), '预览走宿主预览页')
-  await click(btn('← 返回列表'))
+  await click(btn('← 返回文件列表'))
   assert(!rootEl().querySelector('iframe'), '返回后回到列表')
 
   const statusSelect = rootEl().querySelector('select')

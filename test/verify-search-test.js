@@ -2,7 +2,7 @@
  * 回归验证：语义搜索测试（/api/ucap-kb/search-test）的真实链路。
  *
  *   A. 选了库 → 逐库各查一次，每条片段带 kbName
- *   B. 没选库 → 只查一次、不带 vars，片段没有 kbName（服务端自己解析范围）
+ *   B. 没选库 → 同样逐库各查一次（否则标不出来源库名），scope=all
  *   C. 选中的库都不存在 → ok:false not_found
  *   D. 部分库不存在 → 跳过它，其余照常返回
  *   E. 空问题 → invalid
@@ -146,14 +146,19 @@ async function main() {
       && selected.body.failedKnowledgeBases[0].id === 'kb2',
       JSON.stringify(selected.body.failedKnowledgeBases))
 
-    console.log('\n=== B. 没选库：一次查全部')
+    console.log('\n=== B. 没选库：全部知识库逐个检索，仍标来源')
     calls.length = 0
     const all = await callRoute(routes, 'POST', '/api/ucap-kb/search-test', { query: '补贴标准', kbIds: [] })
     const allSearches = calls.filter((c) => c.url.startsWith('/api/v1/model/chatForSearch'))
-    check('只查一次', allSearches.length === 1, 'calls=' + allSearches.length)
-    check('不带 vars.knowledges', !allSearches[0].body.vars, JSON.stringify(allSearches[0].body))
-    check('全部模式下没有来源库名', all.body.chunks.every((c) => c.kbName === undefined))
-    // 全部模式是一次请求，上游失败就整体失败，面板会透传服务端 message
+    check('每个库各查一次', allSearches.length === KBS.length, 'calls=' + allSearches.length)
+    check('每次只带一个库', allSearches.every((c) => c.body.vars && c.body.vars.knowledges.length === 1),
+      JSON.stringify(allSearches.map((c) => c.body.vars)))
+    check('全部模式也带来源库名', all.body.chunks.every((c) => typeof c.kbName === 'string' && c.kbName),
+      JSON.stringify(all.body.chunks.map((c) => c.kbName)))
+    check('全部模式片段来自 kb1', all.body.chunks.length === 1 && all.body.chunks[0].kbId === 'kb1')
+    // 另外两个库的 mock 是故意失败的，应按「个别库失败」处理而不是整次失败
+    check('失败的库照旧记在 failedKnowledgeBases',
+      Array.isArray(all.body.failedKnowledgeBases) && all.body.failedKnowledgeBases.length === 2)
     check('scope=all', all.body.scope === 'all')
 
     console.log('\n=== C. 选中的库都不存在')

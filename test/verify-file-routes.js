@@ -206,7 +206,7 @@ async function main() {
     check(/^text\/html/.test(pv.headers['content-type'] || ''), '返回 HTML', pv.headers['content-type'])
     check(pvHtml.includes('/api/ucap-kb/viewer.js'), '引用 viewer.js')
     check(pvHtml.includes('/api/ucap-kb/file?id=d1'), '预览源指向 file 路由')
-    check(pvHtml.includes('mode=attachment'), '页面内有下载入口')
+    check(!pvHtml.includes('mode=attachment'), '预览页内不再放第二个下载入口')
     check(pvHtml.includes('报告.pdf'), '标题带文件名')
 
     console.log('\n=== 5) viewer.js 资源 ===')
