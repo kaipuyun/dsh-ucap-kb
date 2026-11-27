@@ -25,7 +25,6 @@ function resolveDep(name) {
   const candidates = [
     process.env.DSH_DEPS_DIR,
     path.join(__dirname, '..', 'node_modules'),
-    '/Users/zfy/venus/zd/ai-kaiwu-dsh-plugins/node_modules',
   ].filter(Boolean)
   for (const dir of candidates) {
     try { return require.resolve(name, { paths: [dir] }) } catch { /* 换下一个目录 */ }
@@ -411,7 +410,7 @@ async function main() {
   assert(!!call1 && !('kbIds' in JSON.parse(call1.body)), '不选库时不传 kbIds（由后端按全部知识库测试）')
   assert(text().includes('命中 1 条片段'), '展示命中条数')
   assert(text().includes('产品定位：面向政企客户的知识库与智能问答平台。'), '展示片段正文')
-  assert(!text().includes('· 制度规范库'), '全部模式没有来源库名')
+  assert(!rootEl().querySelector('[title^="来源知识库"]'), '全部模式没有来源库名')
 
   console.log('\n=== G. 选库弹窗：多选')
   await click(byTitle('选择知识库'))
@@ -431,7 +430,15 @@ async function main() {
   const call2 = calls.filter((c) => c.url.startsWith('/api/ucap-kb/search-test')).pop()
   const sentIds = JSON.parse(call2.body).kbIds
   assert(sentIds.length === 2 && sentIds.includes('kb1') && sentIds.includes('kb3'), '选库后带上两个 kbId — ' + JSON.stringify(sentIds))
-  assert(text().includes('· 产品文档库') && text().includes('· 制度规范库'), '结果里带来源库名')
+  // 来源做成两个标签：「来源知识库：x」+「来源文件：y」，都挂在 title 上
+  const kbTags = Array.from(rootEl().querySelectorAll('[title^="来源知识库"]'))
+    .map((el) => el.getAttribute('title'))
+  const fileTags = Array.from(rootEl().querySelectorAll('[title^="来源文件"]'))
+    .map((el) => el.getAttribute('title'))
+  assert(kbTags.includes('来源知识库：产品文档库') && kbTags.includes('来源知识库：制度规范库'),
+    '结果里带来源库名 — ' + kbTags.join(' , '))
+  assert(fileTags.includes('来源文件：产品白皮书.pdf') && fileTags.includes('来源文件：差旅报销标准.pdf'),
+    '结果里同时带文件名 — ' + fileTags.join(' , '))
 
   console.log('\n=== H. 范围持久化')
   const stored = JSON.parse(dom.window.localStorage.getItem('dsh-ucap-kb/test-scope') || '[]')

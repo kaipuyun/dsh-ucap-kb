@@ -75,6 +75,9 @@
     "move": {
       "url": "/api/v1/kbdoc/move"
     },
+    "rename": {
+      "url": "/api/v1/kbdoc/rename"
+    },
     "folderTree": {
       "url": "/api/v1/kbdoc/folderTree"
     }
@@ -135,6 +138,7 @@
       "test": "/test",
       "kbEdit": "/kb-edit",
       "docMove": "/doc-move",
+      "docRename": "/doc-rename",
       "folderTree": "/folder-tree"
     },
     "prompt": {

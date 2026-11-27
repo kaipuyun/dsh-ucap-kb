@@ -49,6 +49,7 @@ function startServer(mode) {
         return send({ success: true, code: 200, message: '', result: { id: parsedBody.id, name: parsedBody.name } })
       }
       if (req.url.startsWith('/api/v1/kbdoc/move')) return send({ success: true, code: 200, message: '', result: 'ok' })
+      if (req.url.startsWith('/api/v1/kbdoc/rename')) return send({ success: true, code: 200, message: '', result: '重命名成功' })
       if (req.url.startsWith('/api/v1/kbdoc/folderTree')) {
         return send({ success: true, code: 200, message: '', result: [{ id: 'folder1', name: '目录', children: [] }] })
       }
@@ -143,12 +144,24 @@ async function partA() {
     await client.deleteDoc('folder1')
     const ddoc = calls.find((c) => c.url.startsWith('/api/v1/kbdoc/delete'))
     check('删除文件夹复用 kbdoc/delete', ddoc && ddoc.method === 'DELETE' && ddoc.url === '/api/v1/kbdoc/delete?id=folder1')
+
+    await client.renameDoc({ id: 'folder1', name: '改个名' })
+    const ren = calls.find((c) => c.url.startsWith('/api/v1/kbdoc/rename'))
+    check('重命名走 PUT /api/v1/kbdoc/rename', !!ren && ren.method === 'PUT')
+    check('重命名报文是 { id, name }',
+      !!ren && JSON.stringify(ren.body) === JSON.stringify({ id: 'folder1', name: '改个名' }),
+      ren && JSON.stringify(ren.body))
+
+    // 上游对空名字照单全收（实测会把名字清空），必须在客户端就挡住
+    let emptyName = null
+    try { await client.renameDoc({ id: 'folder1', name: '   ' }) } catch (e) { emptyName = e }
+    check('空名字在客户端拦住', !!emptyName && emptyName.code === 'invalid', emptyName && emptyName.code)
   } finally { server.close() }
 }
 
 async function partB() {
   console.log('\n=== B. 宿主路由')
-  const { server, baseUrl } = await startServer('ok')
+  const { server, calls, baseUrl } = await startServer('ok')
   try {
     const { ctx, routes, creds } = makeCtx()
     require('../lib/index.js').apply(ctx, { baseUrl })
@@ -192,8 +205,11 @@ async function partB2() {
     check('doc-move 返回成功', move.body.ok === true, JSON.stringify(move.body).slice(0, 120))
     const moveCall = calls.find((c) => c.url.startsWith('/api/v1/kbdoc/move'))
     check('doc-move 走 POST /api/v1/kbdoc/move', !!moveCall && moveCall.method === 'POST')
-    check('doc-move 带 id/parentId',
-      !!moveCall && moveCall.body.id === 'doc1' && moveCall.body.parentId === 'folder1',
+    check('doc-move 带 ids/targetParentId（上游 DTO 只有这两个字段）',
+      !!moveCall
+      && Array.isArray(moveCall.body.ids) && moveCall.body.ids[0] === 'doc1'
+      && moveCall.body.targetParentId === 'folder1'
+      && moveCall.body.id === undefined,
       moveCall && JSON.stringify(moveCall.body))
 
     const tree = await callRoute(routes, 'GET', '/api/ucap-kb/folder-tree?kbId=kb1')
@@ -201,6 +217,18 @@ async function partB2() {
       JSON.stringify(tree.body).slice(0, 120))
     const treeCall = calls.find((c) => c.url.startsWith('/api/v1/kbdoc/folderTree'))
     check('folder-tree 带 kbId', !!treeCall && treeCall.url.includes('kbId=kb1'))
+
+    const renRoute = await callRoute(routes, 'POST', '/api/ucap-kb/doc-rename', { id: 'folder1', name: '重命名后' })
+    check('doc-rename 返回成功', renRoute.body.ok === true, JSON.stringify(renRoute.body).slice(0, 120))
+    const renCall = calls.find((c) => c.url.startsWith('/api/v1/kbdoc/rename'))
+    check('doc-rename 打到上游并带 { id, name }',
+      !!renCall && renCall.method === 'PUT'
+      && renCall.body.id === 'folder1' && renCall.body.name === '重命名后',
+      renCall && JSON.stringify(renCall.body))
+
+    const renBad = await callRoute(routes, 'POST', '/api/ucap-kb/doc-rename', { id: 'folder1', name: ' ' })
+    check('doc-rename 空名字返回 invalid', renBad.body.ok === false && renBad.body.error === 'invalid',
+      JSON.stringify(renBad.body).slice(0, 120))
   } finally { server.close() }
 }
 
