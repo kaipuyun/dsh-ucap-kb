@@ -23,6 +23,9 @@
       "url": "/api/v1/kb/edit"
     }
   },
+  "quota": {
+    "url": "/api/v1/quota"
+  },
   "doc": {
     "list": {
       "url": "/api/v1/kbdoc/list",
@@ -36,6 +39,9 @@
     },
     "delete": {
       "url": "/api/v1/kbdoc/delete"
+    },
+    "deleteUploadFile": {
+      "url": "/sys/common/deleteUploadFile"
     },
     "download": {
       "url": "/api/v1/kbdoc/download",
@@ -124,6 +130,7 @@
       "logout": "/logout",
       "kbs": "/kbs",
       "docs": "/docs",
+      "quota": "/quota",
       "progress": "/progress",
       "file": "/file",
       "preview": "/preview",
