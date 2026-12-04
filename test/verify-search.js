@@ -253,16 +253,21 @@ async function main() {
     const real = await callRoute(routes, 'POST', '/api/ucap-kb/search', { query: '真实', kbIds: [] })
     const rc = real.body.chunks[0] || {}
     check('库名取自 projectName', rc.kbName === '我的知识库11', String(rc.kbName))
-    check('库 ID 取自 projectId', rc.kbId === '2125900335931260929', String(rc.kbId))
+    check('全部库检索时 kbId 不填中台 ID', rc.kbId === undefined, String(rc.kbId))
     check('文件名取自 fileName', rc.fileName === 'Q4工作内容.txt', String(rc.fileName))
     check('正文取 shardContent 而不是整篇 content',
       rc.snippet.startsWith('装机【可自动化】'), String(rc.snippet).slice(0, 30))
 
-    // 多库：库名不靠「选中列表」也能标出来
+    // 多库：库名不靠「选中列表」也能标出来，但仍然不能把中台 ID 当 kbId
     const realMulti = await callRoute(routes, 'POST', '/api/ucap-kb/search', { query: '真实', kbIds: ['kb1', 'kb2'] })
     const rm = realMulti.body.chunks[0] || {}
     check('多库时仍按分片的 projectName 标来源', rm.kbName === '我的知识库11', String(rm.kbName))
-    check('库名不会被选中列表覆盖成 kb1', rm.kbId !== 'kb1', String(rm.kbId))
+    check('多库时 kbId 不填中台 ID', rm.kbId !== '2125900335931260929', String(rm.kbId))
+
+    // 单库：分片必然属于该库 → 用助手 ID 回填，模型可直接拿去列文件
+    const realOne = await callRoute(routes, 'POST', '/api/ucap-kb/search', { query: '真实', kbIds: ['kb1'] })
+    const ro = realOne.body.chunks[0] || {}
+    check('单库时 kbId 回填成助手 ID', ro.kbId === 'kb1', String(ro.kbId))
 
     console.log('\n=== K. 上游给 20 条时的口径')
     const many = await callRoute(routes, 'POST', '/api/ucap-kb/search', { query: '20条', kbIds: [] })
