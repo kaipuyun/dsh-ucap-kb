@@ -58,6 +58,7 @@
     "cordis.patch.yml",
     "locale",
     "icon.svg",
-    "README.md"
+    "README.md",
+    "docs"
   ]
 }

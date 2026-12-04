@@ -142,6 +142,7 @@
       "upload": "/upload",
       "search": "/search",
       "test": "/test",
+      "readme": "/readme",
       "kbEdit": "/kb-edit",
       "docMove": "/doc-move",
       "docRename": "/doc-rename",
@@ -177,7 +178,8 @@
   },
   "client": {
     "poll": {
-      "docProgressMs": 4000
+      "docProgressMs": 4000,
+      "quotaRefreshMs": 60000
     },
     "paging": {
       "docPageSize": 100,
