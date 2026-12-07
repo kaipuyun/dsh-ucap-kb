@@ -182,8 +182,8 @@
       "quotaRefreshMs": 60000
     },
     "paging": {
-      "docPageSize": 100,
-      "kbPageSize": 200
+      "docPageSize": 10,
+      "kbPageSize": 11
     },
     "docStatusMeta": {
       "0": {

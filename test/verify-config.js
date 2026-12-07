@@ -240,7 +240,7 @@ async function partD() {
     && body.client.routes.kbDelete === '/custom/api/kb-delete'
     && body.client.routes.folderAdd === '/custom/api/folder-add')
   check('客户端轮询/分页已下发', body.client.poll.docProgressMs === 4000
-    && body.client.paging.docPageSize === 100)
+    && body.client.paging.docPageSize === 10)
   check('状态颜色已下发', body.client.docStatusMeta['2'].color === '#16a34a')
   check('文件路由已下发', body.client.routes.file === '/custom/api/file'
     && body.client.routes.preview === '/custom/api/preview'
