@@ -11,6 +11,24 @@
 - **Agent 工具**：知识库列表、新建 / 删除、文件列表、上传、建文件夹、删文件等能力同时暴露给 agent，对话中可直接调用（删除类操作强制二次确认）。
 - **预览与下载**：PDF 用浏览器原生渲染，DOC/DOCX、XLS/XLSX、MD/TXT 走纯前端渲染。
 
+## 安装
+
+前置要求：Node.js >= 18，且已安装 DeepSeek Harness（DSH）。
+
+在目标 profile 里安装插件（`web` 是 DSH 自带的 web profile，按需替换成你的 profile 名）：
+
+```bash
+dsh plugin --profile web add dsh-ucap-kb
+```
+
+本地开发可直接装 tgz 或目录：
+
+```bash
+dsh plugin --profile web add ./dsh-ucap-kb-1.0.0.tgz
+```
+
+安装完成后重启 DSH（`dsh web`），侧边栏就会出现「开悟知识库」入口。
+
 ## 快速开始
 
 首次打开「开悟知识库」面板时，会看到「尚未绑定」引导页，按照页面的「授权流程说明」操作即可：
@@ -35,10 +53,12 @@
 
 | 屏幕 | 内容 |
 |---|---|
-| 未绑定 | 图标 + 「尚未绑定开悟知识库」+「获取授权」按钮；头部右侧只有「未绑定」徽标 |
+| 未绑定 | 图标 + 「尚未绑定开悟知识库」+「获取授权」按钮；头部只有标题 +「未绑定」灰徽标 +「了解更多」 |
 | 粘贴 API Key | 跳转卡片（去开悟助手申请）+ API Key 输入框 + 「验证并完成绑定」；右上「取消」 |
 | 授权完成 | 绿勾 + 「授权完成」+ 「开悟知识库已成功接入 DeepSeek Harness。」+ 状态/脱敏 Key + 「完成」 |
-| 主界面 | 头部（图标 + 标题 + 用量 +「解除绑定」+「已绑定」徽标 +「了解更多」）+ 两个 tab |
+| 主界面 | 头部三段式：标题 +「已绑定」徽标 ｜ 用量指标组 ｜ 竖线隔开的「解除绑定」「了解更多」+ 两个 tab |
+
+页头按语义分区：状态徽标（只读，浅底胶囊 + 状态色圆点）紧跟标题；用量指标组底色弱化、组内竖线分隔、数值不上色；操作区以竖线与信息区隔开，左侧危险操作「解除绑定」（白底红字，点击二次确认），最右次要导航「了解更多」。
 
 - 绑定成功后展示「授权完成」页，点「完成」进主界面；之后再打开面板直接进主界面。
 - 「解除绑定」要二次确认，确认后清凭证并回到「尚未绑定」。
@@ -53,6 +73,7 @@
 | 能力 | 面板位置 | agent 工具 |
 |---|---|---|
 | 知识库列表 | 知识库卡片 | `ucap_kb_list_knowledge_bases` |
+| 语义检索（返回原文片段） | 语义搜索测试 tab | `ucap_kb_search_knowledge` |
 | 新建知识库 | 「+ 新建知识库」卡片（弹窗） | `ucap_kb_create_knowledge_base` |
 | 编辑知识库 | 卡片右下角编辑按钮 / 详情页库名旁的编辑按钮 | — |
 | 删除知识库 | 卡片右下角删除按钮（需二次确认） | `ucap_kb_delete_knowledge_base` |
@@ -102,29 +123,6 @@
 | Markdown、TXT、XLS、XLSX | 10 MB |
 
 > 注：数量/容量/有效期限制来自开悟 SaaS 侧，插件不额外放宽；超出时以服务端返回的错误为准。
-
-## 回归验证
-
-下面这些不碰真实环境（本地假上游或纯离线），可以直接跑：
-
-```
-node test/verify-config.js          # 配置契约（URL / 参数 / 路由 / 工具名 / auth）
-node test/verify-kb-folder.js       # 新增/删除知识库、新增/删除文件夹、失败透传（本地假上游）
-node test/verify-v2-search-auth.js  # 检索 JSON 报文 + 分片三种形态 + 鉴权错误（本地假上游）
-node test/verify-search.js          # 语义检索：一次整批检索、来源标注、跳过不可用库（本地假上游）
-node test/verify-upload.js          # 上传：大小格式化 + multipart（离线）
-node test/verify-upload-limits.js   # 上传白名单 + 分类型大小上限（离线）
-node test/verify-download.js        # 下载流式接口：Range / 206 / 401（本地假上游）
-node test/verify-file-routes.js     # file / preview / viewer.js / config / 上传拦截（本地假上游）
-node test/smoke-client-render.js    # 面板 SSR：真实 React 把各 slot 组件渲染一遍（抓 render 期崩溃）
-node test/smoke-client-saas.js      # 面板交互：四屏状态机 + 选库弹窗 + 结果列表（jsdom + 真 React）
-node test/smoke-api.js              # HTTP 客户端直连：知识库列表 / 文件列表 / 详情 / 检索
-node test/smoke-host.js             # Host 接线：工具注册 + 全部 /api/ucap-kb/* 路由
-node test/smoke-search-delete.js    # 检索 + 建临时文件夹再删掉（自清理）
-node test/verify-multikb.js         # 多库批量检索：1 / 10 / 15 个库、混入不存在的库
-node test/verify-name-and-all.js    # 文件名过滤 + 不选库即查全部
-node test/verify-host-multibk.js    # 经真实注册的 ucap_kb_search_knowledge 做多库检索
-```
 
 ## 目录
 

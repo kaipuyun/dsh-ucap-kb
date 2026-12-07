@@ -32,12 +32,7 @@ function resolveDep(name) {
   throw new Error('找不到依赖 ' + name + '，可用 DSH_DEPS_DIR 指向一个装了它的 node_modules')
 }
 
-const React = require(resolveDep('react'))
-const ReactDOMClient = require(resolveDep('react-dom/client'))
-const { Simulate } = require(resolveDep('react-dom/test-utils'))
 const { JSDOM } = require(resolveDep('jsdom'))
-
-const { act } = React
 
 const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
   url: 'http://127.0.0.1:3080/',
@@ -50,6 +45,12 @@ global.HTMLElement = dom.window.HTMLElement
 global.Event = dom.window.Event
 global.localStorage = dom.window.localStorage
 global.IS_REACT_ACT_ENVIRONMENT = true
+
+// React 必须在 jsdom 全局就位之后加载：否则 canUseDOM / input 事件探测按「无 DOM」
+// 缓存，React 19 会误走 IE 的 input 事件 polyfill，导致 onChange 不触发。
+const React = require(resolveDep('react'))
+const ReactDOMClient = require(resolveDep('react-dom/client'))
+const { act } = React
 
 let failures = 0
 function assert(cond, label, detail) {
@@ -207,6 +208,8 @@ function mount() {
   mod.apply({
     get: () => undefined,
     effect: (fn) => { fn(); return () => {} },
+    // 可选依赖注入：client.js 会 ctx.inject(['pluginNavigation'], cb)
+    inject: (names, cb) => cb({ pluginNavigation: undefined, effect: (fn) => { fn(); return () => {} } }),
     slots: {
       inject: (key, cb) => { cb(); return () => {} },
       register: (opts, comp) => { reg.push({ opts, comp }); return () => {} },
@@ -220,6 +223,8 @@ const rootEl = () => dom.window.document.getElementById('root')
 const text = () => rootEl().textContent || ''
 const buttons = () => Array.from(rootEl().querySelectorAll('button'))
 const btn = (label) => buttons().find((b) => (b.textContent || '').trim() === label)
+// 按钮文案带图标/箭头时，按包含匹配
+const btnContains = (label) => buttons().find((b) => (b.textContent || '').includes(label))
 const byTitle = (title) => Array.from(rootEl().querySelectorAll('button')).find((b) => b.getAttribute('title') === title)
 async function flush() { await act(async () => { await new Promise((r) => setTimeout(r, 0)) }) }
 async function click(el) {
@@ -229,9 +234,17 @@ async function click(el) {
   await flush()
 }
 function setInput(el, value) {
-  // 走 React 自己的合成事件，避开 jsdom 下 valueTracker 不触发 onChange 的坑
-  Simulate.change(el, { target: { value } })
-  if (el.value !== value) el.value = value
+  // React 19 已移除 react-dom/test-utils 的 Simulate。这里用原生 setter 写值再派发事件，
+  // 绕过 React 的 valueTracker，确保 onChange 被触发（jsdom 下直接赋 value 不会触发）。
+  const proto = el.tagName === 'TEXTAREA'
+    ? dom.window.HTMLTextAreaElement.prototype
+    : el.tagName === 'SELECT'
+      ? dom.window.HTMLSelectElement.prototype
+      : dom.window.HTMLInputElement.prototype
+  const setter = Object.getOwnPropertyDescriptor(proto, 'value').set
+  setter.call(el, value)
+  el.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+  el.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
 }
 function inputByPlaceholder(p) { return rootEl().querySelector('input[placeholder="' + p + '"]') }
 
@@ -314,8 +327,8 @@ async function main() {
   assert(text().includes('处理完成'), '状态列渲染')
   assert(text().includes('docx') || text().includes('pdf'), '类型列渲染')
   assert(text().includes('创建时间'), '有创建时间列')
-  assert(!!btn('‹ 返回知识库'), '详情页有返回按钮')
-  assert(!!btn('+ 添加文件'), '详情页有「添加文件」按钮')
+  assert(!!byTitle('返回知识库'), '详情页有返回按钮')
+  assert(!!btnContains('添加文件'), '详情页有「添加文件」按钮')
   assert(text().includes('创建于'), '详情页显示创建时间')
 
   console.log('\n=== E2. 文件行：预览 / 下载 / 状态筛选 / 删除')
@@ -344,21 +357,21 @@ async function main() {
 
   const statusSelect = rootEl().querySelector('select')
   assert(!!statusSelect, '有状态筛选下拉')
-  await act(async () => { Simulate.change(statusSelect, { target: { value: '1' } }) })
+  await act(async () => { setInput(statusSelect, '1') })
   await flush()
   assert(calls.some((c) => c.url.includes('/api/ucap-kb/docs?') && c.url.includes('status=1')),
     '选了状态就带上 status=1')
 
   await click(rowBtnByTitle('产品白皮书.pdf', '删除'))
-  assert(text().includes('删除后不可恢复'), '删除前出现确认文案')
+  assert(text().includes('无法恢复'), '删除前出现确认文案')
   assert(!calls.some((c) => c.url.startsWith('/api/ucap-kb/delete')), '确认前不发删除请求')
-  await click(btn('确认删除'))
+  await click(btn('删除'))
   const delCall = calls.filter((c) => c.url.startsWith('/api/ucap-kb/delete')).pop()
   assert(!!delCall && JSON.parse(delCall.body).id === 'd2', '确认后删除对应文件')
 
   console.log('\n=== E1b. 共享库 / 实时语料库的权限')
   // 回到卡片网格
-  await click(btn('‹ 返回知识库'))
+  await click(byTitle('返回知识库'))
   // 卡片 div 上带了 title=库名（只读卡片里可能一个 button 都没有，不能再按 button 找）
   const cardOf = (name) => rootEl().querySelector('[title="' + name + '"]')
   const iconsIn = (name) => {
@@ -381,7 +394,7 @@ async function main() {
 
   console.log('\n=== E3. 新建知识库弹窗')
   // E1b 结束时已经在卡片网格；如果在详情页就先返回
-  if (btn('‹ 返回知识库')) await click(btn('‹ 返回知识库'))
+  if (byTitle('返回知识库')) await click(byTitle('返回知识库'))
   assert(text().includes('新建知识库'), '在卡片网格')
   const newTile = Array.from(rootEl().querySelectorAll('button'))
     .find((b) => (b.textContent || '').replace(/\s/g, '').includes('新建知识库'))
@@ -479,7 +492,7 @@ async function main() {
 
   console.log('\n=== I. 解除绑定')
   await click(btn('解除绑定'))
-  assert(text().includes('解除绑定后需要重新粘贴 API Key'), '出现二次确认说明')
+  assert(text().includes('需重新绑定方可继续使用'), '出现二次确认说明')
   assert(!calls.some((c) => c.url.startsWith('/api/ucap-kb/logout')), '确认前不发 logout')
   await click(btn('确认解除'))
   assert(calls.some((c) => c.url.startsWith('/api/ucap-kb/logout')), '确认后发出 logout')
@@ -545,7 +558,8 @@ async function main() {
   missingAuthorizeUrl = false
 
   console.log('\n结果：' + (failures ? failures + ' 项 FAIL' : '全部 PASS'))
-  process.exitCode = failures ? 1 : 0
+  // 面板里有定时器（配额刷新），置 exitCode 不足以让进程退出，这里显式结束
+  process.exit(failures ? 1 : 0)
 }
 
-main().catch((e) => { console.error(e); process.exitCode = 1 })
+main().catch((e) => { console.error(e); process.exit(1) })

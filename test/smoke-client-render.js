@@ -37,6 +37,8 @@ const registered = []
 const fakeCtx = {
   get: () => undefined,
   effect: (fn) => { fn(); return () => {} },
+  // 可选依赖注入：client.js 会 ctx.inject(['pluginNavigation'], cb)，旧宿主没有该服务时传 undefined
+  inject: (names, cb) => cb({ pluginNavigation: undefined, effect: (fn) => { fn(); return () => {} } }),
   slots: {
     inject: (key, cb) => { cb(); return () => {} },
     register: (opts, comp) => { registered.push({ opts, comp }); return () => {} },

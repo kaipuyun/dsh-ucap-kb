@@ -23,10 +23,14 @@
   },
   "devDependencies": {
     "@open-file-viewer/core": "1.0.0",
-    "esbuild": "^0.24.0"
+    "esbuild": "^0.24.0",
+    "jsdom": "^29.1.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "scripts": {
-    "build:viewer": "node build/build-viewer.mjs"
+    "build:viewer": "node build/build-viewer.mjs",
+    "test": "node test/verify-config.js && node test/verify-kb-folder.js && node test/verify-v2-search-auth.js && node test/verify-search.js && node test/verify-upload.js && node test/verify-upload-limits.js && node test/verify-download.js && node test/verify-file-routes.js && node test/smoke-client-render.js && node test/smoke-client-saas.js && node test/file-pagination.js"
   },
   "dsh": {
     "bundle": {
