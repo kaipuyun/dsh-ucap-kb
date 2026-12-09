@@ -160,6 +160,7 @@
       "listKbFiles": "ucap_kb_list_kb_files",
       "deleteKbFile": "ucap_kb_delete_kb_file",
       "uploadKbFile": "ucap_kb_upload_kb_file",
+      "downloadKbFile": "ucap_kb_download_kb_file",
       "createKnowledgeBase": "ucap_kb_create_knowledge_base",
       "deleteKnowledgeBase": "ucap_kb_delete_knowledge_base",
       "createFolder": "ucap_kb_create_folder",

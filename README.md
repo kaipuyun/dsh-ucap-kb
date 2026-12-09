@@ -84,7 +84,7 @@ dsh plugin --profile web add ./dsh-ucap-kb-1.0.0.tgz
 | 重命名文件夹 | 文件夹行的编辑按钮（弹窗输入新名称） | — |
 | 删除文件 / 文件夹 | 文件行的删除按钮（需二次确认） | `ucap_kb_delete_kb_file` |
 | 文件夹面包屑导航 | 表格上方 `全部文件 / 文件夹…` | — |
-| 文件下载 | 文件行下载按钮 | — |
+| 文件下载 | 文件行下载按钮 | `ucap_kb_download_kb_file` |
 | 文件预览 | 文件行预览按钮 | — |
 
 ![知识库列表](docs/01-kb-list.png)
