@@ -1,6 +1,6 @@
 # 开悟知识库（dsh-ucap-kb）
 
-<a href="https://ai.ucap.com.cn/ai-app-assistant/" target="_blank">开普云开悟知识库</a>（dsh-ucap-kb）是一个开箱即用的开源插件，把开悟知识库完整接入 DeepSeek Harness（DSH）。
+[开普云开悟知识库](https://ai.ucap.com.cn/ai-app-assistant/)（dsh-ucap-kb）是一个开箱即用的开源插件，把开悟知识库完整接入 DeepSeek Harness（DSH）。
 
 安装后，DSH 侧边栏会多一个「开悟知识库」入口：你可以在面板里浏览和管理知识库、上传与删除文件、做语义搜索测试；同时在对话里，agent 也能通过一组工具直接读写知识库。**让 DSH 既能「看」知识库，也能「用」知识库**。
 
