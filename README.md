@@ -85,9 +85,9 @@ dsh plugin --profile web add ./dsh-ucap-kb-1.0.0.tgz
 
 ![语义搜索测试](docs/07-semantic-search.png)
 
-## 使用限制
+## 免费空间容量
 
-当前为试用版本，以下为开悟知识库相关使用限制：
+当前免费版本相关配额为：
 
 | 项目     | 限制    |
 |--------|-------|
