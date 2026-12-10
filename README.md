@@ -105,17 +105,37 @@ dsh plugin --profile web add ./dsh-ucap-kb-1.0.0.tgz
 
 > 注：数量/容量/有效期限制来自开悟 SaaS 侧，插件不额外放宽；超出时以服务端返回的错误为准。
 
-## 目录
+## 项目结构
 
 ```
-config/default.json 默认配置（接口路径 / 超时 / 分页 / 上限 / 工具名 / 客户端参数）
-lib/schema.js       DSH 配置 schema（接口与授权页默认值，界面隐藏）
-lib/config.js       默认值加载 + 深合并 + 扁平 baseUrl 兼容
-lib/index.js        Host：agent 工具 + /api/ucap-kb/* 路由 + 系统提示注入
-lib/ucap-kb-api.js  开悟 HTTP 客户端（只依赖 Node 内置模块）
-lib/store.js        密钥的存取（凭证服务，退化到文件）
-lib/client.js       浏览器半：侧边栏入口 + 主区面板
-lib/viewer.bundle.js 预览引擎构建产物（open-file-viewer）
-build/viewer.src.js  预览引擎入口（重新构建用）
-build/build-viewer.mjs 预览引擎构建脚本
+dsh-ucap-kb/
+├── config/
+│   └── default.json        默认配置：接口路径 / 超时 / 分页 / 上限 / 工具名 / 客户端参数
+├── lib/
+│   ├── index.js            宿主半：agent 工具 + /api/ucap-kb/* 路由 + 系统提示注入
+│   ├── client.js           浏览器半：侧边栏入口 + 主区面板
+│   ├── ucap-kb-api.js      开悟 HTTP 客户端（只依赖 Node 内置模块）
+│   ├── config.js           默认值加载 + 深合并 + 扁平 baseUrl 兼容
+│   ├── schema.js           DSH 配置 schema（接口与授权页默认值，界面隐藏）
+│   ├── store.js            密钥存取（凭证服务，退化到文件）
+│   └── viewer.bundle.js    预览引擎构建产物（open-file-viewer）
+├── build/
+│   ├── viewer.src.js       预览引擎入口（重新构建用）
+│   └── build-viewer.mjs    预览引擎构建脚本（esbuild）
+├── test/                   单元 / 冒烟测试（verify-* 与 smoke-*）
+├── docs/                   README 配图
+├── locale/                 中英文文案（zh.json / en.json）
+├── cordis.patch.yml        bundle patch
+├── icon.svg                插件图标
+├── package.json
+└── README.md
 ```
+
+## 致谢
+
+- [open-file-viewer](https://github.com/xushanpei/open-file-viewer) —— 提供纯前端文档预览能力（MIT）
+- [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) —— 插件宿主
+
+## License
+
+[MIT](./LICENSE) © 2026 ucap
